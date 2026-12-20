@@ -1,44 +1,38 @@
 import { api } from "@/lib/api/client";
+import { Conversation, ConversationMember } from "@/types/conversation";
 
-export async function getRooms() {
-    const response = await api.get("/api/rooms");
-    return response.data;
+export async function getConversations(): Promise<Conversation[]> {
+    const response = await api.get("/api/rooms/conversations");
+    return response.data.conversations;
 }
 
-export async function createRoom(payload: { name: string; isGroup: boolean }) {
-    const response = await api.post(
-        "/api/rooms",
-        payload,
-    );
-    return response.data;
+export async function createRoom(name: string): Promise<Conversation> {
+    const response = await api.post("/api/rooms", { name });
+    return response.data.room;
 }
 
-export async function createDirectRoom(targetUserId: string) {
-    const response = await api.post("/api/rooms/direct", {
-        targetUserId,
-    });
-    return response.data;
+export async function createDirectRoom(
+    targetUserId: string,
+): Promise<Conversation> {
+    const response = await api.post("/api/rooms/direct", { targetUserId });
+    return response.data.room;
 }
 
-export async function getConversations() {
-    const response =
-        await api.get(
-            "/api/rooms/conversations",
-        );
-    return response.data;
-
+export async function renameRoom(roomId: string, name: string) {
+    await api.patch(`/api/rooms/${roomId}`, { name });
 }
 
 export async function addRoomMember(
     roomId: string,
     userId: string,
-) {
-    const response = await api.post(
-        `/api/rooms/${roomId}/add-member`,
-        {
-            userId,
-        },
-    );
+): Promise<ConversationMember> {
+    const response = await api.post(`/api/rooms/${roomId}/add-member`, { userId });
+    return response.data.member;
+}
 
-    return response.data;
+//
+// Removing yourself means leaving
+//
+export async function removeRoomMember(roomId: string, userId: string) {
+    await api.delete(`/api/rooms/${roomId}/members/${userId}`);
 }

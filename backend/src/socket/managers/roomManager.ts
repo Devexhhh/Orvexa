@@ -71,6 +71,12 @@ class RoomManager {
     //
     // Is this socket subscribed to the room?
     //
+    leaveRoomForUser(roomId: string, userId: string) {
+        this.getUserSockets(userId).forEach((socket) => {
+            this.leaveRoom(roomId, socket);
+        });
+    }
+
     isInRoom(roomId: string, ws: CustomWebSocket) {
         return this.rooms.get(roomId)?.has(ws) ?? false;
     }

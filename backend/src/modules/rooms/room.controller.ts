@@ -2,163 +2,152 @@ import { Request, Response } from "express";
 import { AppError } from "@shared/errors/AppError";
 import {
     createRoomService,
-    getUserRoomsService,
     addMemberService,
     createOrGetDirectRoomService,
     getUserConversationsService,
+    removeMemberService,
+    renameRoomService,
 } from "./room.service";
 import {
     addMemberSchema,
     createDirectRoomSchema,
-    createRoomSchema,
+    roomNameSchema,
 } from "./room.schema";
 import {
     notifyMemberAdded,
+    notifyMemberRemoved,
     notifyRoomAdded,
+    notifyRoomRenamed,
 } from "@socket/emitters/room.emitter";
+import { notifyRoomInvite } from "@socket/emitters/notification.emitter";
 
-function sendError(res: Response, error: unknown, fallback: string) {
-    if (error instanceof AppError) {
-        return res.status(error.statusCode).json({
-            success: false,
-            message: error.message,
-        });
+//
+// Express 5 forwards rejected promises to errorMiddleware,
+// which maps AppError to its status code
+//
+function parseRoomName(body: unknown) {
+    const parsed = roomNameSchema.safeParse(body);
+
+    if (!parsed.success) {
+        throw new AppError("Room name must be 1 to 100 characters", 400);
     }
 
-    console.error(fallback, error);
-
-    return res.status(500).json({
-        success: false,
-        message: fallback,
-    });
+    return parsed.data;
 }
 
 export async function createRoomController(req: Request, res: Response) {
-    try {
-        const parsed = createRoomSchema.safeParse(req.body);
+    const room = await createRoomService(parseRoomName(req.body), req.userId!);
 
-        if (!parsed.success) {
-            throw new AppError("Room name is required", 400);
-        }
+    //
+    // Subscribe the creator's sockets (all tabs) and show it there
+    //
+    await notifyRoomAdded(req.userId!, room.id, room);
 
-        const room = (await createRoomService(parsed.data, req.userId!))!;
-
-        //
-        // Subscribe the creator's sockets (all tabs) and show it there
-        //
-        await notifyRoomAdded(req.userId!, room.id, room);
-
-        return res.status(201).json({
-            success: true,
-            room,
-        });
-    } catch (error) {
-        return sendError(res, error, "Failed to create room");
-    }
+    return res.status(201).json({
+        success: true,
+        room,
+    });
 }
 
-export async function getUserRoomsController(req: Request, res: Response) {
-    try {
-        const userId = req.userId!;
-        const rooms = await getUserRoomsService(userId);
-        return res.status(200).json({
-            success: true,
+export async function renameRoomController(req: Request, res: Response) {
+    const roomId = String(req.params.roomId);
+    const { name } = parseRoomName(req.body);
 
-            rooms,
-        });
-    } catch (error) {
-        return sendError(res, error, "Failed to fetch rooms");
-    }
+    await renameRoomService(roomId, req.userId!, name);
+    await notifyRoomRenamed(roomId, name);
+
+    return res.status(200).json({
+        success: true,
+        room: { id: roomId, name },
+    });
 }
 
 export async function createDirectRoomController(
     req: Request,
     res: Response,
 ) {
-    try {
-        const parsed = createDirectRoomSchema.safeParse(req.body);
+    const parsed = createDirectRoomSchema.safeParse(req.body);
 
-        if (!parsed.success) {
-            throw new AppError("targetUserId is required", 400);
-        }
+    if (!parsed.success) {
+        throw new AppError("targetUserId is required", 400);
+    }
 
-        const { targetUserId } = parsed.data;
+    const { targetUserId } = parsed.data;
+    const result = await createOrGetDirectRoomService(req.userId!, targetUserId);
 
-        const result = await createOrGetDirectRoomService(
+    //
+    // New DM: make it appear for the other user too
+    //
+    if (result.created && result.targetConversation) {
+        await notifyRoomAdded(
             req.userId!,
-            targetUserId,
+            result.conversation.id,
+            result.conversation,
         );
 
-        //
-        // New DM: make it appear for the other user too
-        //
-        if (result.created && result.targetConversation) {
-            await notifyRoomAdded(
-                req.userId!,
-                result.conversation.id,
-                result.conversation,
-            );
-
-            await notifyRoomAdded(
-                targetUserId,
-                result.conversation.id,
-                result.targetConversation,
-            );
-        }
-
-        return res.status(result.created ? 201 : 200).json({
-            success: true,
-            room: result.conversation,
-        });
-    } catch (error) {
-        return sendError(res, error, "Failed to create direct room");
+        await notifyRoomAdded(
+            targetUserId,
+            result.conversation.id,
+            result.targetConversation,
+        );
     }
+
+    return res.status(result.created ? 201 : 200).json({
+        success: true,
+        room: result.conversation,
+    });
 }
 
 export async function getUserConversationsController(
     req: Request,
     res: Response,
 ) {
-    try {
-        const userId = req.userId!;
-        const conversations = await getUserConversationsService(userId);
+    const conversations = await getUserConversationsService(req.userId!);
 
-        return res.status(200).json({
-            success: true,
-            conversations,
-        });
-    } catch (error) {
-        return sendError(res, error, "Failed to fetch conversations");
-    }
+    return res.status(200).json({
+        success: true,
+        conversations,
+    });
 }
 
-export async function addMemberController(
-    req: Request,
-    res: Response,
-) {
-    try {
-        const parsed = addMemberSchema.safeParse(req.body);
+export async function addMemberController(req: Request, res: Response) {
+    const parsed = addMemberSchema.safeParse(req.body);
 
-        if (!parsed.success) {
-            throw new AppError("userId is required", 400);
-        }
-
-        const roomId = String(req.params.roomId);
-
-        const { membership, member, conversation } = await addMemberService(
-            roomId,
-            req.userId!,
-            parsed.data.userId,
-        );
-
-        await notifyMemberAdded(roomId, member, conversation);
-
-        return res.status(201).json({
-            success: true,
-            membership,
-            member,
-        });
-    } catch (error) {
-        return sendError(res, error, "Failed to add member");
+    if (!parsed.success) {
+        throw new AppError("userId is required", 400);
     }
+
+    const roomId = String(req.params.roomId);
+
+    const { room, membership, member, conversation } = await addMemberService(
+        roomId,
+        req.userId!,
+        parsed.data.userId,
+    );
+
+    await notifyMemberAdded(roomId, member, conversation);
+    await notifyRoomInvite(member.id, req.userId!, room);
+
+    return res.status(201).json({
+        success: true,
+        membership,
+        member,
+    });
+}
+
+export async function removeMemberController(req: Request, res: Response) {
+    const roomId = String(req.params.roomId);
+    const targetUserId = String(req.params.userId);
+
+    const { newOwnerId } = await removeMemberService(
+        roomId,
+        req.userId!,
+        targetUserId,
+    );
+
+    await notifyMemberRemoved(roomId, targetUserId, newOwnerId);
+
+    return res.status(200).json({
+        success: true,
+    });
 }

@@ -1,210 +1,185 @@
 import { create } from "zustand";
-
-export interface Message {
-    id: string;
-    roomId: string;
-    senderId: string;
-    content: string;
-    createdAt: string;
-    sender?: {
-        username: string;
-        avatar?: string;
-    };
-    optimistic?: boolean;
-    status?: "sending" | "sent" | "seen" | "failed";
-    reactions?: {
-        emoji: string;
-        users: string[];
-    }[];
-    fileUrl?: string;
-    fileName?: string;
-    fileSize?: number;
-    type?: string;
-    isEdited?: boolean;
-    editedAt?: string;
-
-    isDeleted?: boolean;
-    deletedAt?: string;
-}
+import { Message, ReplyPreview } from "@/types/message";
 
 interface MessageState {
     messages: Record<string, Message[]>;
-    addMessage: (roomId: string, message: Message) => void;
-    setMessages: (roomId: string, messages: Message[]) => void;
-    replaceOptimisticMessage: (roomId: string, incomingMessage: Message) => void;
     hasMore: Record<string, boolean>;
-    setHasMore: (roomId: string, hasMore: boolean) => void;
-    markRoomMessagesSeen: (roomId: string) => void;
-    markMessageSeen: (roomId: string, messageId: string) => void;
-    prependMessages: (roomId: string, messages: Message[]) => void;
+
+    setMessages: (roomId: string, messages: Message[], hasMore: boolean) => void;
+    prependMessages: (roomId: string, messages: Message[], hasMore: boolean) => void;
+    addMessage: (message: Message) => void;
+    receiveMessage: (message: Message) => void;
+    patchMessage: (roomId: string, messageId: string, patch: Partial<Message>) => void;
     editMessage: (roomId: string, messageId: string, content: string) => void;
+    deleteMessage: (roomId: string, messageId: string, content: string) => void;
+    markRoomRead: (roomId: string, userId: string) => void;
+    failPending: (clientId?: string) => void;
+    removeRoom: (roomId: string) => void;
+    reset: () => void;
 }
 
-export const useMessageStore = create<MessageState>((set) => ({
-    messages: {},
-    addMessage: (roomId, message) =>
-        set((state) => {
-            const existing = state.messages[roomId] || [];
-            const alreadyExists = existing.some(
-                (msg) =>
-                    msg.id === message.id ||
-                    (msg.content === message.content &&
-                        msg.senderId === message.senderId &&
-                        msg.optimistic),
-            );
-            if (alreadyExists) {
-                return state;
-            }
-            return {
-                messages: {
-                    ...state.messages,
-                    [roomId]: [...existing, message],
-                },
-            };
-        }),
-
-    setMessages: (
-        roomId,
-
-        messages,
+export const useMessageStore = create<MessageState>((set) => {
+    //
+    // Apply `update` to one room's messages
+    //
+    const updateRoom = (
+        roomId: string,
+        update: (messages: Message[]) => Message[],
     ) =>
         set((state) => ({
             messages: {
                 ...state.messages,
-
-                [roomId]: messages,
+                [roomId]: update(state.messages[roomId] || []),
             },
-        })),
-    replaceOptimisticMessage: (
-        roomId,
-        incomingMessage,
+        }));
+
+    //
+    // Patch a message, and the copies of it quoted in replies
+    //
+    const updateMessageAndQuotes = (
+        roomId: string,
+        messageId: string,
+        patch: Partial<Message>,
+        quotePatch: Partial<ReplyPreview>,
     ) =>
-        set((state) => {
-            const existing = state.messages[roomId] || [];
-
-            //
-            // Already have it (e.g. loaded from the API)
-            //
-            if (existing.some((msg) => msg.id === incomingMessage.id)) {
-                return state;
-            }
-
-            let replaced = false;
-
-            const updated = existing.map((msg) => {
-                const isMatch =
-                    msg.optimistic &&
-                    msg.senderId === incomingMessage.senderId &&
-                    msg.content === incomingMessage.content;
-
-                if (!isMatch) {
-                    return msg;
+        updateRoom(roomId, (messages) =>
+            messages.map((message) => {
+                if (message.id === messageId) {
+                    return { ...message, ...patch };
                 }
 
-                replaced = true;
+                return message.replyTo?.id === messageId
+                    ? { ...message, replyTo: { ...message.replyTo, ...quotePatch } }
+                    : message;
+            }),
+        );
+
+    return {
+        messages: {},
+        hasMore: {},
+
+        //
+        // Replace with the latest page from the server, keeping messages
+        // that are still being sent or arrived while the page was loading
+        //
+        setMessages: (roomId, messages, hasMore) =>
+            set((state) => {
+                const ids = new Set(messages.map((message) => message.id));
+                const newest = messages[messages.length - 1]?.createdAt ?? "";
+
+                const keep = (state.messages[roomId] || []).filter(
+                    (message) =>
+                        !ids.has(message.id) &&
+                        (message.pending || message.createdAt > newest),
+                );
 
                 return {
-                    ...incomingMessage,
-                    optimistic: false,
-                    status: "sent" as const,
+                    messages: {
+                        ...state.messages,
+                        [roomId]: [...messages, ...keep],
+                    },
+                    hasMore: { ...state.hasMore, [roomId]: hasMore },
                 };
-            });
+            }),
 
-            return {
-                messages: {
-                    ...state.messages,
-                    [roomId]: replaced
-                        ? updated
-                        : [...existing, incomingMessage],
-                },
-            };
-        }),
+        prependMessages: (roomId, older, hasMore) =>
+            set((state) => {
+                const existing = state.messages[roomId] || [];
+                const ids = new Set(existing.map((message) => message.id));
 
-    markRoomMessagesSeen: (roomId) =>
-        set((state) => ({
-            messages: {
-                ...state.messages,
+                return {
+                    messages: {
+                        ...state.messages,
+                        [roomId]: [
+                            ...older.filter((message) => !ids.has(message.id)),
+                            ...existing,
+                        ],
+                    },
+                    hasMore: { ...state.hasMore, [roomId]: hasMore },
+                };
+            }),
 
-                [roomId]: (state.messages[roomId] || []).map((message) => ({
-                    ...message,
-                    status: message.status === "sent" ? "seen" : message.status,
-                })),
-            },
-        })),
-    hasMore: {},
+        addMessage: (message) =>
+            updateRoom(message.roomId, (messages) => [...messages, message]),
 
-    setHasMore: (
-        roomId,
+        //
+        // A saved message from the server. If we sent it, it replaces
+        // the pending copy with the same clientId.
+        //
+        receiveMessage: (incoming) =>
+            updateRoom(incoming.roomId, (messages) => {
+                if (messages.some((message) => message.id === incoming.id)) {
+                    return messages;
+                }
 
-        hasMore,
-    ) =>
-        set((state) => ({
-            hasMore: {
-                ...state.hasMore,
+                const isPendingCopy = (message: Message) =>
+                    !!message.pending && message.clientId === incoming.clientId;
 
-                [roomId]: hasMore,
-            },
-        })),
+                return messages.some(isPendingCopy)
+                    ? messages.map((message) =>
+                        isPendingCopy(message) ? incoming : message,
+                    )
+                    : [...messages, incoming];
+            }),
 
-    prependMessages: (roomId, olderMessages) =>
-        set((state) => {
-            const existing = state.messages[roomId] || [];
-
-            const ids = new Set(existing.map((m) => m.id));
-
-            const filtered = olderMessages.filter((m) => !ids.has(m.id));
-
-            return {
-                messages: {
-                    ...state.messages,
-                    [roomId]: [...filtered, ...existing],
-                },
-            };
-        }),
-
-    markMessageSeen: (roomId, messageId) =>
-        set((state) => ({
-            messages: {
-                ...state.messages,
-
-                [roomId]: state.messages[roomId]?.map((message) =>
-                    message.id === messageId
-                        ? {
-                            ...message,
-                            status: "seen",
-                        }
-                        : message,
+        patchMessage: (roomId, messageId, patch) =>
+            updateRoom(roomId, (messages) =>
+                messages.map((message) =>
+                    message.id === messageId ? { ...message, ...patch } : message,
                 ),
-            },
-        })),
-    editMessage: (roomId, messageId, content) =>
-        set((state) => {
-            console.log("UPDATING_MESSAGE", {
+            ),
+
+        editMessage: (roomId, messageId, content) =>
+            updateMessageAndQuotes(
                 roomId,
                 messageId,
-                content,
-            });
+                { content, isEdited: true },
+                { content },
+            ),
 
-            return {
-                messages: {
-                    ...state.messages,
-                    [roomId]: (state.messages[roomId] || []).map((message) => {
-                        console.log(
-                            "COMPARE",
-                            message.id,
-                            messageId,
-                        );
+        deleteMessage: (roomId, messageId, content) =>
+            updateMessageAndQuotes(
+                roomId,
+                messageId,
+                { content, isDeleted: true, fileUrl: null, reactions: [] },
+                { content, isDeleted: true },
+            ),
 
-                        return message.id === messageId
-                            ? {
-                                ...message,
-                                content,
-                                isEdited: true,
-                                editedAt: new Date().toISOString(),
-                            }
-                            : message;
-                    }),
-                },
-            };
-        }),
-}));
+        markRoomRead: (roomId, userId) =>
+            updateRoom(roomId, (messages) =>
+                messages.map((message) =>
+                    message.senderId === userId || message.readBy.includes(userId)
+                        ? message
+                        : { ...message, readBy: [...message.readBy, userId] },
+                ),
+            ),
+
+        //
+        // One message, or (connection lost) everything still sending
+        //
+        failPending: (clientId) =>
+            set((state) => ({
+                messages: Object.fromEntries(
+                    Object.entries(state.messages).map(([roomId, messages]) => [
+                        roomId,
+                        messages.map((message) =>
+                            message.pending === "sending" &&
+                                (!clientId || message.clientId === clientId)
+                                ? { ...message, pending: "failed" as const }
+                                : message,
+                        ),
+                    ]),
+                ),
+            })),
+
+        removeRoom: (roomId) =>
+            set((state) => {
+                const messages = { ...state.messages };
+                delete messages[roomId];
+
+                return { messages };
+            }),
+
+        reset: () => set({ messages: {}, hasMore: {} }),
+    };
+});

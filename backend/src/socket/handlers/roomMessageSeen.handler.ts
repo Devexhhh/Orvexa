@@ -1,4 +1,5 @@
-import { markMessagesAsReadService } from "@modules/messages/message.service";
+import { markAllNotificationsAsReadService } from "@modules/notifications/notification.service";
+import { markRoomAsReadService } from "@modules/messages/message.service";
 import { CustomWebSocket } from "../types/ws.types";
 import { SocketEvent } from "../types/event.types";
 import { broadcastMessage } from "../utils/broadcast";
@@ -17,7 +18,10 @@ export async function handleRoomMessageSeen(
         return;
     }
 
-    const markedCount = await markMessagesAsReadService(roomId, ws.userId!);
+    const [markedCount] = await Promise.all([
+        markRoomAsReadService(roomId, ws.userId!),
+        markAllNotificationsAsReadService(ws.userId!, roomId),
+    ]);
 
     if (markedCount === 0) {
         return;

@@ -3,6 +3,7 @@ import app from "./app";
 import * as WS from "ws";
 import { attachWebSocketHandlers } from "./socket/wsHandler";
 import { authenticateSocket } from "./socket/middleware/authSocket";
+import { env } from "@config/env";
 import { connectRedis } from "@config/redis";
 import { subscribeToRoomEvents } from "socket/utils/redisSubscriber";
 import { presenceManager } from "socket/managers/presenceManager";
@@ -10,10 +11,10 @@ import { deliverPresenceLocally } from "socket/handlers/presence.handler";
 import { SocketEvent } from "socket/types/event.types";
 import { updateLastSeenService } from "@modules/users/user.service";
 
-const PORT = process.env.PORT || 3000;
 const server = http.createServer(app);
 const wss = new WS.WebSocketServer({
     noServer: true,
+    maxPayload: 64 * 1024,
 });
 
 attachWebSocketHandlers(wss);
@@ -62,10 +63,10 @@ async function bootstrap() {
         }
     });
     server.listen(
-        Number(PORT),
+        env.PORT,
         "0.0.0.0",
         () => {
-            console.log(`Server running on ${PORT}`);
+            console.log(`Server running on ${env.PORT}`);
         },
     );
 }

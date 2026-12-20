@@ -1,13 +1,19 @@
 import { api } from "@/lib/api/client";
+import { Message } from "@/types/message";
 
-export async function getMessages(roomId: string, cursor?: string) {
-    const params = new URLSearchParams();
-    params.append("limit", "20");
-    if (cursor) {
-        params.append("cursor", cursor);
-    }
-    const response = await api.get(
-        `/api/messages/${roomId}/messages?${params.toString()}`,
-    );
-    return response.data;
+//
+// Newest page first from the API; returned oldest first for display
+//
+export async function getMessages(
+    roomId: string,
+    cursor?: string,
+): Promise<{ messages: Message[]; hasMore: boolean }> {
+    const response = await api.get(`/api/messages/${roomId}/messages`, {
+        params: { limit: 30, cursor },
+    });
+
+    return {
+        messages: response.data.messages.reverse(),
+        hasMore: response.data.hasMore,
+    };
 }

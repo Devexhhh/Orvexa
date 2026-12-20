@@ -11,6 +11,7 @@ import { updateLastSeenService } from "@modules/users/user.service";
 import { getUserRoomIdsService } from "@modules/rooms/room.service";
 import { sendSocketEvent } from "./utils/send";
 import { checkRateLimit } from "./middleware/rateLimiter";
+import { AppError } from "@shared/errors/AppError";
 import { sendSocketError } from "@shared/utils/socketError";
 
 export function attachWebSocketHandlers(wss: WebSocketServer) {
@@ -107,12 +108,18 @@ export function attachWebSocketHandlers(wss: WebSocketServer) {
 
                 await handler(ws, parsedMessage.data);
             } catch (error) {
+                //
+                // Expected errors are safe to show; anything else may
+                // contain internals (e.g. database details)
+                //
+                if (error instanceof AppError) {
+                    sendSocketError(ws, error.message);
+                    return;
+                }
+
                 console.error("SOCKET MESSAGE ERROR:", error);
 
-                sendSocketError(
-                    ws,
-                    error instanceof Error ? error.message : "Socket error",
-                );
+                sendSocketError(ws, "Something went wrong");
             }
         });
 

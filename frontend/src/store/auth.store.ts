@@ -1,39 +1,73 @@
 import { create } from "zustand";
+import { isAxiosError } from "axios";
+import { api } from "@/lib/api/client";
+import { getCurrentUser } from "@/services/auth.service";
+import { useComposerStore } from "./composer.store";
+import { useMessageStore } from "./message.store";
+import { useNotificationStore } from "./notification.store";
+import { useRoomStore } from "./room.store";
 
-interface User {
+export interface User {
     id: string;
     username: string;
     email: string;
-    avatar?: string;
+    avatar?: string | null;
 }
 
 interface AuthState {
+    status: "loading" | "signed-in" | "signed-out" | "unreachable";
     token: string | null;
     user: User | null;
-    loading: boolean;
 
-    setToken: (token: string | null) => void;
-    setUser: (user: User | null) => void;
-    setLoading: (loading: boolean) => void;
+    signIn: (token: string) => Promise<void>;
+    signOut: () => void;
+}
+
+function isUnauthorized(error: unknown) {
+    return isAxiosError(error) && error.response?.status === 401;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
+    status: "loading",
     token: null,
     user: null,
-    loading: true,
 
-    setToken: (token) =>
-        set({
-            token,
-        }),
+    signIn: async (token) => {
+        localStorage.setItem("token", token);
 
-    setUser: (user) =>
-        set({
-            user,
-        }),
+        try {
+            const user = await getCurrentUser();
 
-    setLoading: (loading) =>
-        set({
-            loading,
-        }),
+            set({ status: "signed-in", token, user });
+        } catch (error) {
+            if (!isUnauthorized(error)) {
+                set({ status: "unreachable" });
+            }
+        }
+    },
+
+    //
+    // Also clears everything that belongs to this account,
+    // so the next person to sign in here never sees it
+    //
+    signOut: () => {
+        localStorage.removeItem("token");
+        sessionStorage.clear();
+        useRoomStore.getState().reset();
+        useMessageStore.getState().reset();
+        useNotificationStore.getState().reset();
+        useComposerStore.getState().reset();
+        set({ status: "signed-out", token: null, user: null });
+    },
 }));
+
+//
+// The session can expire at any time, so any 401 signs out
+//
+api.interceptors.response.use(undefined, (error) => {
+    if (isUnauthorized(error)) {
+        useAuthStore.getState().signOut();
+    }
+
+    return Promise.reject(error);
+});

@@ -1,92 +1,72 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { formatLastSeen } from "@/lib/utils/date";
 import { useAuthStore } from "@/store/auth.store";
 import { usePresenceStore } from "@/store/presence.store";
+import { useRoomStore } from "@/store/room.store";
 import { Conversation } from "@/types/conversation";
-import { formatLastSeen } from "@/lib/utils/date";
-import AddMembersModal from "../modals/add-members-modal";
+import Avatar from "../avatar";
+import GroupInfoModal from "../modals/group-info-modal";
 
 export default function RoomHeader({ room }: { room: Conversation }) {
     const currentUserId = useAuthStore((state) => state.user?.id);
     const onlineUsers = usePresenceStore((state) => state.onlineUsers);
-    const [membersOpen, setMembersOpen] = useState(false);
-    const [addOpen, setAddOpen] = useState(false);
+    const openRoom = useRoomStore((state) => state.openRoom);
+    const [infoOpen, setInfoOpen] = useState(false);
 
-    const isOnline = (userId: string) => onlineUsers.includes(userId);
-
-    const otherMember = room.isDirect
+    const other = room.isDirect
         ? room.members.find((member) => member.id !== currentUserId)
         : undefined;
-
-    const onlineCount = room.members.filter((member) => isOnline(member.id)).length;
+    const otherOnline = !!other && onlineUsers.includes(other.id);
 
     let subtitle: string;
 
-    if (otherMember) {
-        subtitle = isOnline(otherMember.id)
-            ? "Online"
-            : formatLastSeen(otherMember.lastSeen);
+    if (other) {
+        subtitle = otherOnline ? "Online" : formatLastSeen(other.lastSeen);
     } else {
-        subtitle = `${room.members.length} member${room.members.length === 1 ? "" : "s"} · ${onlineCount} online`;
+        const onlineCount = room.members.filter((member) =>
+            onlineUsers.includes(member.id),
+        ).length;
+
+        subtitle = `${room.members.length} ${room.members.length === 1 ? "member" : "members"}, ${onlineCount} online`;
     }
 
     return (
-        <div className="relative border-b p-4">
-            <div className="flex items-center justify-between">
-                <div>
-                    <div className="text-lg font-semibold">{room.name}</div>
-                    <div className="text-sm text-gray-500">{subtitle}</div>
-                </div>
+        <header className="flex items-center gap-3 border-b border-line bg-panel px-4 py-3">
+            <button
+                onClick={() => openRoom(null)}
+                aria-label="Back to conversations"
+                className="-ml-2 rounded-lg p-2 text-muted hover:bg-ground md:hidden"
+            >
+                <ArrowLeft size={20} />
+            </button>
 
-                {room.isGroup && (
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => setMembersOpen((open) => !open)}
-                            className="rounded-lg border px-3 py-1 text-sm"
-                        >
-                            Members
-                        </button>
-                        <button
-                            onClick={() => setAddOpen(true)}
-                            className="rounded-lg bg-black px-3 py-1 text-sm text-white"
-                        >
-                            Add members
-                        </button>
-                    </div>
-                )}
+            <Avatar
+                id={other?.id ?? room.id}
+                name={room.name}
+                src={room.avatar}
+                online={otherOnline}
+            />
+
+            <div className="min-w-0 flex-1">
+                <h2 className="truncate text-lg leading-tight font-semibold">{room.name}</h2>
+                <p className="truncate text-sm text-muted">{subtitle}</p>
             </div>
 
-            {membersOpen && room.isGroup && (
-                <div className="absolute right-4 top-full z-40 mt-2 w-72 rounded-xl border bg-white p-2 shadow-lg">
-                    {room.members.map((member) => (
-                        <div
-                            key={member.id}
-                            className="flex items-center justify-between rounded-lg p-2"
-                        >
-                            <div className="flex items-center gap-2">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${isOnline(member.id) ? "bg-green-500" : "bg-gray-300"
-                                        }`}
-                                />
-                                <span>
-                                    {member.username}
-                                    {member.id === currentUserId && (
-                                        <span className="text-gray-400"> (you)</span>
-                                    )}
-                                </span>
-                            </div>
-                            <span className="text-xs text-gray-500">
-                                {isOnline(member.id) ? "Online" : formatLastSeen(member.lastSeen)}
-                            </span>
-                        </div>
-                    ))}
-                </div>
+            {room.isGroup && (
+                <button
+                    onClick={() => setInfoOpen(true)}
+                    className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-ground"
+                >
+                    Group info
+                </button>
             )}
 
-            {addOpen && (
-                <AddMembersModal room={room} onClose={() => setAddOpen(false)} />
+            {infoOpen && (
+                <GroupInfoModal room={room} onClose={() => setInfoOpen(false)} />
             )}
-        </div>
+        </header>
     );
 }

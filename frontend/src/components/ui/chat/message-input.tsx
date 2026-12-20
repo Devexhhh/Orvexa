@@ -1,229 +1,235 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-
-import { useRoomStore } from "@/store/room.store";
-
+import dynamic from "next/dynamic";
+import toast from "react-hot-toast";
+import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
+import { apiErrorMessage } from "@/lib/api/client";
+import { personColor } from "@/lib/chat/person-color";
+import { messagePreview } from "@/lib/chat/preview";
+import { sendMessage } from "@/lib/chat/send-message";
 import { sendSocketEvent } from "@/lib/socket/socketClient";
-
+import { MAX_FILE_SIZE, uploadFile } from "@/services/upload.service";
+import { useComposerStore } from "@/store/composer.store";
 import { SocketEvent } from "@/types/socket";
 
-import { useMessageStore } from "@/store/message.store";
+//
+// Large, and only needed once someone opens it
+//
+const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
-import { useAuthStore } from "@/store/auth.store";
+const TYPING_TIMEOUT_MS = 2000;
 
-import EmojiPicker, { type EmojiClickData } from "emoji-picker-react";
-import { Smile } from "lucide-react";
-import { Paperclip } from "lucide-react";
-
-import { uploadFile } from "@/services/upload.service";
-
-export default function MessageInput() {
-    const [message, setMessage] = useState("");
-
-    //
-    // Room we last sent START_TYPING to (null = not typing).
-    // A ref, not state: it never affects rendering.
-    //
-    const typingRoomRef = useRef<string | null>(null);
-
-    const activeRoom = useRoomStore((state) => state.activeRoom);
-    const roomId =
-        activeRoom?.roomId ||
-        activeRoom?.id;
-
-    const addMessage = useMessageStore((state) => state.addMessage);
-
-    const user = useAuthStore((state) => state.user);
-    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+export default function MessageInput({ roomId }: { roomId: string }) {
+    const text = useComposerStore((state) => state.drafts[roomId] ?? "");
+    const replyingTo = useComposerStore((state) => state.replyingTo[roomId]);
+    const setDraft = useComposerStore((state) => state.setDraft);
+    const setReplyingTo = useComposerStore((state) => state.setReplyingTo);
+    const [emojiOpen, setEmojiOpen] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const stopTyping = useCallback(() => {
-        const typingRoomId = typingRoomRef.current;
-
-        if (!typingRoomId) {
+        if (!typingTimer.current) {
             return;
         }
 
-        typingRoomRef.current = null;
+        clearTimeout(typingTimer.current);
+        typingTimer.current = null;
+        sendSocketEvent({ event: SocketEvent.STOP_TYPING, data: { roomId } });
+    }, [roomId]);
 
-        sendSocketEvent({
-            event: SocketEvent.STOP_TYPING,
-            data: {
-                roomId: typingRoomId,
-            },
-        });
-    }, []);
+    //
+    // Switching rooms unmounts this component
+    //
+    useEffect(() => stopTyping, [stopTyping]);
 
     useEffect(() => {
-        if (!roomId || !message.trim()) {
+        if (replyingTo) {
+            inputRef.current?.focus();
+        }
+    }, [replyingTo]);
+
+    function handleChange(value: string) {
+        setDraft(roomId, value);
+
+        if (!value.trim()) {
             stopTyping();
             return;
         }
 
-        //
-        // Start typing (stopping first if we switched rooms mid-typing)
-        //
-        if (typingRoomRef.current !== roomId) {
-            stopTyping();
-            typingRoomRef.current = roomId;
-
-            sendSocketEvent({
-                event: SocketEvent.START_TYPING,
-                data: {
-                    roomId,
-                },
-            });
+        if (typingTimer.current) {
+            clearTimeout(typingTimer.current);
+        } else {
+            sendSocketEvent({ event: SocketEvent.START_TYPING, data: { roomId } });
         }
 
-        //
-        // Stop typing after inactivity
-        //
-        const timeout = setTimeout(stopTyping, 1000);
-
-        return () => clearTimeout(timeout);
-    }, [message, roomId, stopTyping]);
-
-    function handleEmojiSelect(emojiData: EmojiClickData) {
-        setMessage((prev) => prev + emojiData.emoji);
+        typingTimer.current = setTimeout(stopTyping, TYPING_TIMEOUT_MS);
     }
 
-    async function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
-        const file = event.target.files?.[0];
+    function handleSend() {
+        const content = text.trim();
 
-        if (!file || !roomId || !user) {
+        if (!content) {
             return;
         }
 
+        sendMessage({ roomId, type: "TEXT", content, replyTo: replyingTo });
+        setDraft(roomId, "");
+        setReplyingTo(roomId, null);
+        setEmojiOpen(false);
+        stopTyping();
+        inputRef.current?.focus();
+    }
+
+    async function handleFile(file?: File) {
+        if (!file || uploading) {
+            return;
+        }
+
+        if (file.size > MAX_FILE_SIZE) {
+            toast.error("Files can be up to 10 MB");
+            return;
+        }
+
+        setUploading(true);
+
         try {
-            setUploading(true);
+            const { fileUrl, fileName, fileSize, mimeType } = await uploadFile(file);
 
-            const data = await uploadFile(file);
-            addMessage(roomId, {
-                id: crypto.randomUUID(),
-                roomId: roomId,
-                senderId: user.id,
-                content: file.name,
-                createdAt: new Date().toISOString(),
-                optimistic: true,
-                status: "sending",
-                type: file.type.startsWith("image/") ? "IMAGE" : "FILE",
-                fileUrl: data.fileUrl,
-                fileName: file.name,
-                fileSize: file.size,
-                sender: {
-                    username: user.username,
-                    avatar: user.avatar,
-                },
+            sendMessage({
+                roomId,
+                type: mimeType.startsWith("image/") ? "IMAGE" : "FILE",
+                content: fileName,
+                fileUrl,
+                fileName,
+                fileSize,
+                replyTo: replyingTo,
             });
-
-            sendSocketEvent({
-                event: SocketEvent.SEND_MESSAGE,
-
-                data: {
-                    roomId: roomId,
-                    type: file.type.startsWith("image/") ? "IMAGE" : "FILE",
-                    content: file.name,
-
-                    fileUrl: data.fileUrl,
-
-                    fileName: file.name,
-
-                    fileSize: file.size,
-                },
-            });
+            setReplyingTo(roomId, null);
         } catch (error) {
-            console.error(error);
+            toast.error(apiErrorMessage(error, `${file.name} could not be uploaded`));
         } finally {
             setUploading(false);
         }
     }
 
-    function sendMessage() {
-        if (!message.trim() || !roomId || !user) {
-            return;
-        }
-        addMessage(
-            roomId,
-
-            {
-                id: crypto.randomUUID(),
-                roomId: roomId,
-                senderId: user.id,
-                type: "TEXT",
-                content: message,
-                createdAt: new Date().toISOString(),
-                optimistic: true,
-                status: "sending",
-                sender: {
-                    username: user.username,
-                    avatar: user.avatar,
-                },
-            },
-        );
-
-        sendSocketEvent({
-            event: SocketEvent.SEND_MESSAGE,
-            data: {
-                roomId: roomId,
-                type: "TEXT",
-                content: message,
-            },
-        });
-
-        setMessage("");
-        stopTyping();
-    }
+    const iconButton = "rounded-lg p-2.5 text-muted hover:bg-ground disabled:opacity-50";
 
     return (
-        <div className="border-t p-4">
-            <div className="relative flex gap-2">
+        <div className="relative border-t border-line bg-panel p-3">
+            {emojiOpen && (
+                <div className="absolute bottom-full left-3 z-10 mb-2">
+                    <EmojiPicker
+                        onEmojiClick={({ emoji }) => handleChange(text + emoji)}
+                        width={320}
+                        height={380}
+                    />
+                </div>
+            )}
+
+            {replyingTo && (
+                <div
+                    className="mb-2 flex items-center gap-2 border-l-4 bg-ground px-3 py-1.5 text-sm"
+                    style={{ borderColor: personColor(replyingTo.senderId) }}
+                >
+                    <span className="min-w-0 flex-1 truncate">
+                        Replying to{" "}
+                        <span
+                            className="font-semibold"
+                            style={{ color: personColor(replyingTo.senderId) }}
+                        >
+                            {replyingTo.sender.username}
+                        </span>
+                        : {messagePreview(replyingTo)}
+                    </span>
+                    <button
+                        onClick={() => setReplyingTo(roomId, null)}
+                        aria-label="Cancel reply"
+                        className="rounded p-1 text-muted"
+                    >
+                        <X size={16} />
+                    </button>
+                </div>
+            )}
+
+            <div className="flex items-end gap-1">
                 <button
-                    onClick={() => setShowEmojiPicker((prev) => !prev)}
-                    className="rounded-lg border p-3"
+                    onClick={() => setEmojiOpen((open) => !open)}
+                    aria-label="Emoji"
+                    aria-expanded={emojiOpen}
+                    className={iconButton}
                 >
                     <Smile size={20} />
                 </button>
 
+                <button
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                    aria-label="Attach a file"
+                    className={iconButton}
+                >
+                    <Paperclip size={20} />
+                </button>
                 <input
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    onKeyDown={(e) => {
+                    ref={fileRef}
+                    type="file"
+                    hidden
+                    accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.zip,.txt"
+                    onChange={(event) => {
+                        handleFile(event.target.files?.[0]);
+
                         //
-                        // Enter sends; ignore while an IME is composing
+                        // Lets the same file be picked again
                         //
-                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            sendMessage();
-                        }
+                        event.target.value = "";
                     }}
-                    className="flex-1 rounded-lg border p-3"
-                    placeholder="Type message..."
                 />
 
-                <label className="cursor-pointer rounded-lg border p-3">
-                    <Paperclip size={20} />
+                <textarea
+                    ref={inputRef}
+                    value={text}
+                    onChange={(event) => handleChange(event.target.value)}
+                    onKeyDown={(event) => {
+                        //
+                        // Enter sends, Shift+Enter adds a line; ignore
+                        // Enter while an IME is composing
+                        //
+                        if (
+                            event.key === "Enter" &&
+                            !event.shiftKey &&
+                            !event.nativeEvent.isComposing
+                        ) {
+                            event.preventDefault();
+                            handleSend();
+                        }
+                    }}
+                    onPaste={(event) => {
+                        const file = event.clipboardData.files[0];
 
-                    <input type="file" hidden onChange={handleFileUpload} />
-                </label>
+                        if (file) {
+                            event.preventDefault();
+                            handleFile(file);
+                        }
+                    }}
+                    rows={1}
+                    maxLength={4000}
+                    placeholder={uploading ? "Uploading…" : "Write a message"}
+                    aria-label="Message"
+                    className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none rounded-lg bg-ground px-3 py-2.5 placeholder:text-muted"
+                />
 
                 <button
-                    onClick={sendMessage}
-                    className="rounded-lg bg-black px-6 text-white"
+                    onClick={handleSend}
+                    disabled={!text.trim()}
+                    aria-label="Send"
+                    className="rounded-lg bg-brand p-2.5 text-on-brand disabled:opacity-40"
                 >
-                    Send
+                    <SendHorizontal size={20} />
                 </button>
-
-                {showEmojiPicker && (
-                    <div className="absolute bottom-16 left-0 z-50">
-                        <EmojiPicker onEmojiClick={handleEmojiSelect} />
-                    </div>
-                )}
             </div>
-
-            {uploading && (
-                <div className="mt-2 text-xs text-gray-500">Uploading...</div>
-            )}
         </div>
     );
 }

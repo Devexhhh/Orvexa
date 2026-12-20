@@ -7,6 +7,7 @@ interface RoomMemberSummary {
     username: string;
     avatar: string | null;
     lastSeen: Date | null;
+    role: "OWNER" | "MEMBER";
 }
 
 //
@@ -39,5 +40,30 @@ export async function notifyRoomAdded(
 ) {
     await emitToUser(userId, SocketEvent.ROOM_ADDED, conversation, {
         subscribeRoomId: roomId,
+    });
+}
+
+export async function notifyRoomRenamed(roomId: string, name: string) {
+    await broadcastMessage(roomId, SocketEvent.ROOM_UPDATED, { roomId, name });
+}
+
+//
+// A member left or was removed:
+// - their sockets stop receiving the room and drop it from the sidebar
+// - remaining members see them go (and who the new owner is, if any)
+//
+export async function notifyMemberRemoved(
+    roomId: string,
+    userId: string,
+    newOwnerId: string | null,
+) {
+    await emitToUser(userId, SocketEvent.ROOM_REMOVED, { roomId }, {
+        unsubscribeRoomId: roomId,
+    });
+
+    await broadcastMessage(roomId, SocketEvent.ROOM_MEMBER_REMOVED, {
+        roomId,
+        userId,
+        newOwnerId,
     });
 }

@@ -1,69 +1,54 @@
 "use client";
 
 import { useState } from "react";
+import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/lib/api/client";
 import { createRoom } from "@/services/room.service";
-import { useModalStore } from "@/store/modal.store";
 import { useRoomStore } from "@/store/room.store";
+import Modal from "./modal";
 
-export default function CreateRoomModal() {
+export default function CreateRoomModal({ onClose }: { onClose: () => void }) {
     const [name, setName] = useState("");
-    const createRoomOpen = useModalStore((state) => state.createRoomOpen);
-    const setCreateRoomOpen = useModalStore((state) => state.setCreateRoomOpen);
-    const upsertRoom = useRoomStore((state) => state.upsertRoom);
-    const setActiveRoom = useRoomStore((state) => state.setActiveRoom);
+    const [saving, setSaving] = useState(false);
 
-    if (!createRoomOpen) {
-        return null;
-    }
-
-    async function handleCreate() {
-        if (!name.trim()) {
-            return;
-        }
+    async function handleSubmit(event: React.FormEvent) {
+        event.preventDefault();
+        setSaving(true);
 
         try {
-            const data = await createRoom({
-                name,
-                isGroup: true,
-            });
+            const room = await createRoom(name.trim());
 
-            upsertRoom(data.room);
-            setActiveRoom(data.room);
-            setCreateRoomOpen(false);
-            setName("");
+            useRoomStore.getState().upsertRoom(room);
+            useRoomStore.getState().openRoom(room.id);
+            onClose();
         } catch (error) {
-            console.error(error);
+            toast.error(apiErrorMessage(error, "The group could not be created"));
+            setSaving(false);
         }
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-                <div className="mb-4 text-xl font-semibold">Create Room</div>
-
+        <Modal title="New group" onClose={onClose}>
+            <form onSubmit={handleSubmit}>
+                <label className="block text-sm font-medium" htmlFor="group-name">
+                    Group name
+                </label>
                 <input
+                    id="group-name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Room name"
-                    className="w-full rounded-lg border p-3"
+                    onChange={(event) => setName(event.target.value)}
+                    maxLength={100}
+                    autoFocus
+                    className="mt-1 w-full rounded-lg border border-line bg-ground px-3 py-2"
                 />
-
-                <div className="mt-4 flex justify-end gap-2">
-                    <button
-                        onClick={() => setCreateRoomOpen(false)}
-                        className="rounded-lg border px-4 py-2"
-                    >
-                        Cancel
-                    </button>
-
-                    <button
-                        onClick={handleCreate}
-                        className="rounded-lg bg-black px-4 py-2 text-white"
-                    >
-                        Create
-                    </button>
-                </div>
-            </div>
-        </div>
+                <p className="mt-2 text-sm text-muted">You can add people next.</p>
+                <button
+                    disabled={saving || !name.trim()}
+                    className="mt-5 w-full rounded-lg bg-brand py-2.5 font-medium text-on-brand disabled:opacity-50"
+                >
+                    Create group
+                </button>
+            </form>
+        </Modal>
     );
 }

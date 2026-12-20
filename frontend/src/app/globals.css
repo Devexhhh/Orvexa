@@ -1,12 +1,83 @@
-/* Tailwind v4: the v3 @tailwind directives generate nothing */
 @import "tailwindcss";
 
-html,
-body {
-    width: 100%;
-    height: 100%;
+:root {
+    color-scheme: light dark;
+
+    --ground: #eaeef5;
+    --panel: #ffffff;
+    --ink: #17203d;
+    --muted: #5b6685;
+    --line: #d5dce8;
+    --brand: #24357a;
+    --on-brand: #ffffff;
+    --alert: #cf3f17;
+    --on-alert: #ffffff;
+    --online: #17894f;
+
+    /* Person colours: only the hue changes from person to person */
+    --person-l: 46%;
+    --person-c: 0.13;
 }
 
-body {
-    overflow: hidden;
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ground: #131a30;
+        --panel: #1d2643;
+        --ink: #e8ecf7;
+        --muted: #a0abcb;
+        --line: #333f66;
+        --brand: #a9bbff;
+        --on-brand: #131a30;
+        --alert: #ff8a65;
+        --on-alert: #2b0d03;
+        --online: #52d391;
+        --person-l: 78%;
+        --person-c: 0.11;
+    }
+}
+
+@theme inline {
+    --font-sans: var(--font-schibsted), system-ui, sans-serif;
+
+    --color-ground: var(--ground);
+    --color-panel: var(--panel);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-brand: var(--brand);
+    --color-on-brand: var(--on-brand);
+    --color-alert: var(--alert);
+    --color-on-alert: var(--on-alert);
+    --color-online: var(--online);
+}
+
+@layer base {
+    html,
+    body {
+        height: 100%;
+    }
+
+    body {
+        overflow: hidden;
+        background: var(--ground);
+        color: var(--ink);
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation: none !important;
+        transition: none !important;
+    }
 }

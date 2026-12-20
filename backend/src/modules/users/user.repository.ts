@@ -23,8 +23,11 @@ export async function getAllUsers(currentUserId: string) {
             id: true,
             username: true,
             avatar: true,
-            email: true,
             lastSeen: true,
+        },
+
+        orderBy: {
+            username: "asc",
         },
     });
 }

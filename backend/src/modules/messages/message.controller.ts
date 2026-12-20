@@ -1,67 +1,46 @@
 import { Request, Response } from "express";
-import { getRoomMessagesService } from "./message.service";
+import { AppError } from "@shared/errors/AppError";
 import { isRoomMemberService } from "@modules/rooms/room.service";
-import { getUnreadCountService } from "./message.service";
+import { getRoomMessagesService, getUnreadCountService } from "./message.service";
+import { getMessagesQuerySchema } from "./message.schema";
 
-export async function getRoomMessagesController(req: Request, res: Response) {
-    try {
-        const roomId =
-            String(req.params.roomId);
-        const userId = req.userId!;
-        const isMember = await isRoomMemberService(roomId, userId);
-        if (!isMember) {
-            return res.status(403).json({
-                success: false,
-                message: "Access denied",
-            });
-        }
-        const limit = Number(req.query.limit) || 20;
-        const cursor =
-            typeof req.query.cursor === "string" ? req.query.cursor : undefined;
-        const messages = await getRoomMessagesService(roomId, limit, cursor);
+async function requireMembership(req: Request) {
+    const roomId = String(req.params.roomId);
 
-        return res.status(200).json({
-            success: true,
-            messages,
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch messages",
-        });
+    if (!(await isRoomMemberService(roomId, req.userId!))) {
+        throw new AppError("Access denied", 403);
     }
+
+    return roomId;
 }
 
-export async function getUnreadCountController(
-    req: Request,
+//
+// Express 5 forwards rejected promises to errorMiddleware
+//
+export async function getRoomMessagesController(req: Request, res: Response) {
+    const roomId = await requireMembership(req);
+    const query = getMessagesQuerySchema.safeParse(req.query);
 
-    res: Response,
-) {
-    try {
-        const roomId = String(req.params.roomId);
-        const userId = req.userId!;
-
-        if (!(await isRoomMemberService(roomId, userId))) {
-            return res.status(403).json({
-                success: false,
-                message: "Access denied",
-            });
-        }
-
-        const count = await getUnreadCountService(
-            roomId,
-            userId,
-        );
-
-        return res.status(200).json({
-            success: true,
-
-            unreadCount: count,
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch unread count",
-        });
+    if (!query.success) {
+        throw new AppError("Invalid limit or cursor", 400);
     }
+
+    const { limit, cursor } = query.data;
+    const messages = await getRoomMessagesService(roomId, limit, cursor);
+
+    return res.status(200).json({
+        success: true,
+        messages,
+        hasMore: messages.length === limit,
+    });
+}
+
+export async function getUnreadCountController(req: Request, res: Response) {
+    const roomId = await requireMembership(req);
+    const unreadCount = await getUnreadCountService(roomId, req.userId!);
+
+    return res.status(200).json({
+        success: true,
+        unreadCount,
+    });
 }

@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { generateToken } from "./jwt";
 import { prisma } from "@database/prisma";
+import { AppError } from "@shared/errors/AppError";
 import { primaryClientUrl } from "@config/env";
 
 export function googleCallback(req: Request, res: Response) {
@@ -11,24 +12,26 @@ export function googleCallback(req: Request, res: Response) {
 }
 
 export async function getCurrentUser(req: Request, res: Response) {
-    try {
-        const user = await prisma.user.findUnique({
-            where: {
-                id: req.userId,
-            },
-        });
+    const user = await prisma.user.findUnique({
+        where: {
+            id: req.userId,
+        },
+        select: {
+            id: true,
+            username: true,
+            email: true,
+            avatar: true,
+        },
+    });
 
-        res.setHeader("Cache-Control", "no-store");
-
-        return res.status(200).json({
-            success: true,
-
-            user,
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch user",
-        });
+    if (!user) {
+        throw new AppError("This account no longer exists", 401);
     }
+
+    res.setHeader("Cache-Control", "no-store");
+
+    return res.status(200).json({
+        success: true,
+        user,
+    });
 }

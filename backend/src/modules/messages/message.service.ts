@@ -1,90 +1,130 @@
-import { createMessage } from "./message.repository";
-import { PersistMessageDTO } from "./message.types";
-import { getRoomMessages } from "./message.repository";
-import { markMessageAsRead } from "./message.repository";
-import { getUnreadCount } from "./message.repository";
-import { editMessage, deleteMessage } from "./message.repository";
-import { prisma } from "@database/prisma";
+import { AppError } from "@shared/errors/AppError";
+import { deleteMessageNotificationsService } from "@modules/notifications/notification.service";
+import { isTrustedFileUrl } from "@modules/uploads/storage.service";
+import {
+    createMessage,
+    findMessage,
+    getRoomMessages,
+    getUnreadCount,
+    markRoomAsRead,
+    softDeleteMessage,
+    toggleReaction,
+    updateMessageContent,
+} from "./message.repository";
+import {
+    groupReactions,
+    MessageType,
+    PersistMessageDTO,
+    toMessageResponse,
+} from "./message.types";
+
+//
+// Load a message that can still be changed, making sure it
+// belongs to the room the caller was authorized for
+//
+async function getActiveMessage(messageId: string, roomId: string) {
+    const message = await findMessage(messageId);
+
+    if (!message || message.roomId !== roomId) {
+        throw new AppError("Message not found", 404);
+    }
+
+    if (message.isDeleted) {
+        throw new AppError("This message was deleted", 400);
+    }
+
+    return message;
+}
+
+async function getOwnMessage(messageId: string, roomId: string, userId: string) {
+    const message = await getActiveMessage(messageId, roomId);
+
+    if (message.senderId !== userId) {
+        throw new AppError("You can only change your own messages", 403);
+    }
+
+    return message;
+}
 
 export async function createMessageService(data: PersistMessageDTO) {
-    //
-    // Future business logic:
-    // validation
-    // moderation
-    // permissions
-    // analytics
-    //
+    const { fileUrl, fileName, fileSize, ...message } = data;
+    const isAttachment = data.type !== MessageType.TEXT;
 
-    return createMessage(data);
+    //
+    // Attachment links are shown to everyone in the room,
+    // so only accept files that went through our upload endpoint
+    //
+    if (isAttachment && !(fileUrl && isTrustedFileUrl(fileUrl))) {
+        throw new AppError("Invalid attachment", 400);
+    }
+
+    if (data.replyToId) {
+        await getActiveMessage(data.replyToId, data.roomId);
+    }
+
+    return toMessageResponse(
+        await createMessage(
+            isAttachment
+                ? { ...message, fileUrl, fileName, fileSize }
+                : message,
+        ),
+    );
 }
 
 export async function getRoomMessagesService(
     roomId: string,
-    limit = 20,
+    limit: number,
     cursor?: string,
 ) {
-    return getRoomMessages(roomId, limit, cursor);
-}
+    const messages = await getRoomMessages(roomId, limit, cursor);
 
-export async function markMessageAsReadService(
-    messageId: string,
-    userId: string,
-) {
-    return markMessageAsRead(messageId, userId);
+    return messages.map(toMessageResponse);
 }
 
 export async function getUnreadCountService(roomId: string, userId: string) {
     return getUnreadCount(roomId, userId);
 }
 
+export async function markRoomAsReadService(roomId: string, userId: string) {
+    return markRoomAsRead(roomId, userId);
+}
+
 export async function editMessageService(
     messageId: string,
+    roomId: string,
     userId: string,
     content: string,
 ) {
-    return editMessage(messageId, userId, content);
+    const message = await getOwnMessage(messageId, roomId, userId);
+
+    if (message.type !== MessageType.TEXT) {
+        throw new AppError("Only text messages can be edited", 400);
+    }
+
+    return updateMessageContent(messageId, content);
 }
 
-export async function deleteMessageService(messageId: string, userId: string) {
-    return deleteMessage(messageId, userId);
-}
-
-export async function markMessagesAsReadService(
+export async function deleteMessageService(
+    messageId: string,
     roomId: string,
     userId: string,
 ) {
-    const unreadMessages = await prisma.message.findMany({
-        select: {
-            id: true,
-        },
-        where: {
-            roomId,
+    await getOwnMessage(messageId, roomId, userId);
 
-            senderId: {
-                not: userId,
-            },
+    const message = await softDeleteMessage(messageId);
 
-            reads: {
-                none: {
-                    userId,
-                },
-            },
-        },
-    });
+    await deleteMessageNotificationsService(messageId);
 
-    if (unreadMessages.length === 0) {
-        return 0;
-    }
+    return message;
+}
 
-    const result = await prisma.messageRead.createMany({
-        data: unreadMessages.map((message) => ({
-            messageId: message.id,
+export async function toggleReactionService(
+    messageId: string,
+    roomId: string,
+    userId: string,
+    emoji: string,
+) {
+    await getActiveMessage(messageId, roomId);
 
-            userId,
-        })),
-
-        skipDuplicates: true,
-    });
-
-    return result.count;
+    return groupReactions(await toggleReaction(messageId, userId, emoji));
 }

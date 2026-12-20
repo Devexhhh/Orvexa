@@ -101,6 +101,19 @@ class Client {
         });
     }
 
+    async upload(name: string, type: string, content: string) {
+        const form = new FormData();
+        form.append("file", new Blob([content], { type }), name);
+
+        const response = await fetch(`${this.apiUrl}/api/uploads`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${this.token}` },
+            body: form,
+        });
+
+        return { status: response.status, body: (await response.json()) as any };
+    }
+
     async api(method: string, path: string, body?: unknown) {
         const response = await fetch(`${this.apiUrl}${path}`, {
             method,
@@ -262,6 +275,10 @@ async function main() {
         assert(addByOutsider.status === 403, `non-member add should be 403, got ${addByOutsider.status}`);
         pass("non-members cannot join, read history/unread, or add members");
 
+        //
+        // Notifications are written after the message is delivered
+        //
+        await B.waitFor("NEW_NOTIFICATION", (d) => d.content === "welcome back");
         const notifications = await B.api("GET", "/api/notifications");
         assert(notifications.status === 200, `notifications returned ${notifications.status}`);
         const mine = notifications.body.notifications.find(
@@ -273,6 +290,90 @@ async function main() {
         const own = await B.api("PATCH", `/api/notifications/${mine.id}/read`);
         assert(own.status === 200 && own.body.notification.isRead, "B could not mark own notification");
         pass("notifications load, and only their owner can mark them read");
+
+        //
+        // Replies, reactions, editing and deleting
+        //
+        const publicSender = (m: any) => Object.keys(m.sender).sort().join() === "avatar,id,username";
+        assert(publicSender(toB), "sender must only contain public fields");
+
+        A.send("SEND_MESSAGE", { roomId, type: "TEXT", content: "replying", replyToId: toA.id, clientId: "c-1" });
+        const reply = await B.waitFor("MESSAGE_RECEIVED", (d) => d.content === "replying");
+        assert(reply.replyTo?.id === toA.id && reply.clientId === "c-1", "reply or clientId missing");
+        await B.waitFor("NEW_NOTIFICATION", (d) => d.metadata?.messageId === reply.id);
+        pass("A replied to B's message; senders expose no private fields");
+
+        const reactionsOn = (id: string) => (d: any) => d.messageId === id;
+        B.send("TOGGLE_REACTION", { roomId, messageId: reply.id, emoji: "❤️" });
+        const reacted = await A.waitFor("MESSAGE_REACTIONS_UPDATED", reactionsOn(reply.id));
+        assert(reacted.reactions[0]?.userIds[0] === B.userId, "A did not see B's reaction");
+        B.send("TOGGLE_REACTION", { roomId, messageId: reply.id, emoji: "❤️" });
+        const unreacted = await A.waitFor("MESSAGE_REACTIONS_UPDATED", reactionsOn(reply.id));
+        assert(unreacted.reactions.length === 0, "reaction was not removed");
+        B.send("TOGGLE_REACTION", { roomId, messageId: reply.id, emoji: "<b>" });
+        await B.waitFor("ERROR");
+        pass("reactions toggle on and off; non-emoji is rejected");
+
+        B.send("EDIT_MESSAGE", { roomId, messageId: reply.id, content: "hacked" });
+        await B.waitFor("ERROR", (d) => /your own/.test(d.message));
+        B.send("DELETE_MESSAGE", { roomId, messageId: reply.id });
+        await B.waitFor("ERROR", (d) => /your own/.test(d.message));
+        A.send("EDIT_MESSAGE", { roomId, messageId: reply.id, content: "edited reply" });
+        await B.waitFor("MESSAGE_EDITED", (d) => d.messageId === reply.id && d.content === "edited reply");
+        A.send("DELETE_MESSAGE", { roomId, messageId: reply.id });
+        await B.waitFor("MESSAGE_DELETED", (d) => d.messageId === reply.id && d.roomId === roomId);
+        const afterDelete = await B.api("GET", `/api/messages/${roomId}/messages?limit=1`);
+        assert(afterDelete.body.messages[0].isDeleted, "message should be marked deleted");
+        assert(!/edited reply/.test(JSON.stringify(afterDelete.body)), "deleted text must not be returned");
+        const afterDeleteNotifications = await B.api("GET", "/api/notifications");
+        assert(
+            !afterDeleteNotifications.body.notifications.some((n: any) => n.metadata?.messageId === reply.id),
+            "notification still quotes the deleted message",
+        );
+        pass("only the sender can edit or delete; deleted text is gone");
+
+        //
+        // Uploads
+        //
+        A.send("SEND_MESSAGE", { roomId, type: "IMAGE", content: "x", fileUrl: "https://evil.example/x.png" });
+        await A.waitFor("ERROR", (d) => /attachment/.test(d.message));
+        assert((await A.upload("page.html", "text/html", "<script>")).status === 415, "html upload should be 415");
+        assert((await A.upload("big.txt", "text/plain", "x".repeat(10 * 1024 * 1024 + 1))).status === 413, "big upload should be 413");
+
+        if (process.env.SMOKE_SKIP_UPLOAD) {
+            console.log("  - skipped storing a file (SMOKE_SKIP_UPLOAD)");
+        } else {
+            const uploaded = await A.upload("notes.txt", "text/plain", "hello file");
+            assert(uploaded.status === 200, `upload returned ${uploaded.status}`);
+            const { fileUrl, fileName, fileSize } = uploaded.body.file;
+            A.send("SEND_MESSAGE", { roomId, type: "FILE", content: fileName, fileUrl, fileName, fileSize });
+            const file = await B.waitFor("MESSAGE_RECEIVED", (d) => d.type === "FILE");
+            assert((await (await fetch(file.fileUrl)).text()) === "hello file", "B could not download the file");
+        }
+        pass("uploads are validated and foreign attachment links are rejected");
+
+        //
+        // Group management
+        //
+        assert((await B.api("PATCH", `/api/rooms/${roomId}`, { name: "nope" })).status === 403, "member renamed room");
+        assert((await B.api("DELETE", `/api/rooms/${roomId}/members/${A.userId}`)).status === 403, "member removed owner");
+        assert((await A.api("PATCH", `/api/rooms/${roomId}`, { name: "Renamed" })).status === 200, "owner could not rename");
+        await B.waitFor("ROOM_UPDATED", (d) => d.name === "Renamed");
+        assert((await A.api("DELETE", `/api/rooms/${roomId}/members/${B.userId}`)).status === 200, "owner could not remove B");
+        await B.waitFor("ROOM_REMOVED", (d) => d.roomId === roomId);
+        await A.waitFor("ROOM_MEMBER_REMOVED", (d) => d.userId === B.userId);
+        B.send("START_TYPING", { roomId });
+        await B.waitFor("ERROR", (d) => /not a member/.test(d.message));
+        assert((await B.api("GET", `/api/messages/${roomId}/messages`)).status === 403, "removed member can still read");
+        pass("owner can rename and remove; a removed member loses access at once");
+
+        await A.api("POST", `/api/rooms/${roomId}/add-member`, { userId: B.userId });
+        await B.waitFor("ROOM_ADDED", (d) => d.id === roomId);
+        assert((await A.api("DELETE", `/api/rooms/${roomId}/members/${A.userId}`)).status === 200, "owner could not leave");
+        await B.waitFor("ROOM_MEMBER_REMOVED", (d) => d.userId === A.userId && d.newOwnerId === B.userId);
+        assert((await B.api("DELETE", `/api/rooms/${roomId}/members/${B.userId}`)).status === 200, "B could not leave");
+        assert((await prisma.room.count({ where: { id: roomId } })) === 0, "empty room should be deleted");
+        pass("ownership passes on when the owner leaves; an empty group is deleted");
 
         console.log(`\nAll ${step} checks passed.`);
     } finally {
@@ -286,7 +387,7 @@ async function main() {
                 where: { metadata: { path: ["roomId"], equals: roomId } },
             });
             await prisma.roomMember.deleteMany({ where: { roomId } });
-            await prisma.room.delete({ where: { id: roomId } });
+            await prisma.room.deleteMany({ where: { id: roomId } });
             console.log("Cleaned up test room.");
         }
 

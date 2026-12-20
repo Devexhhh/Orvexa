@@ -10,6 +10,11 @@ export interface UserEventOptions {
     // before delivering the event
     //
     subscribeRoomId?: string;
+
+    //
+    // Unsubscribe the user's sockets from this room
+    //
+    unsubscribeRoomId?: string;
 }
 
 export interface UserEventPayload {
@@ -30,6 +35,10 @@ export function deliverToLocalUser({
 }: UserEventPayload) {
     if (options?.subscribeRoomId) {
         roomManager.joinRoomForUser(options.subscribeRoomId, userId);
+    }
+
+    if (options?.unsubscribeRoomId) {
+        roomManager.leaveRoomForUser(options.unsubscribeRoomId, userId);
     }
 
     const message = JSON.stringify({ event, data });

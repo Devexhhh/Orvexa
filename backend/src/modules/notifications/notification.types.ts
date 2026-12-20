@@ -1,8 +1,6 @@
 export enum NotificationType {
     MESSAGE = "MESSAGE",
-    MENTION = "MENTION",
-    ROOM_INVITE = "ROOM_INVITE"
-
+    ROOM_INVITE = "ROOM_INVITE",
 }
 
 export interface CreateNotificationDTO {
@@ -10,5 +8,8 @@ export interface CreateNotificationDTO {
     type: NotificationType;
     title: string;
     content?: string;
-    metadata?: any;
+    metadata: {
+        roomId: string;
+        messageId?: string;
+    };
 }

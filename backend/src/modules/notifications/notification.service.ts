@@ -1,6 +1,8 @@
 import {
     createNotification,
+    deleteMessageNotifications,
     getUserNotifications,
+    markAllNotificationsAsRead,
     markNotificationAsRead,
 } from "./notification.repository";
 
@@ -26,4 +28,21 @@ export async function markNotificationAsReadService(
     }
 
     return notification;
+}
+
+//
+// Notifications quote the message, so they go when it is deleted
+//
+export async function deleteMessageNotificationsService(messageId: string) {
+    return deleteMessageNotifications(messageId);
+}
+
+//
+// All of the user's notifications, or only those about one room
+//
+export async function markAllNotificationsAsReadService(
+    userId: string,
+    roomId?: string,
+) {
+    return markAllNotificationsAsRead(userId, roomId);
 }

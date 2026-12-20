@@ -1,187 +1,191 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRoomStore } from "@/store/room.store";
-import { useMessageStore } from "@/store/message.store";
-import { getMessages } from "@/services/message.service";
-import MessageList from "./message-list";
-import MessageInput from "./message-input";
-import { useTypingStore } from "@/store/typing.store";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import { usePageVisible } from "@/hooks/usePageVisible";
 import { sendSocketEvent } from "@/lib/socket/socketClient";
-
-import { SocketEvent } from "@/types/socket";
+import { getMessages } from "@/services/message.service";
 import { useAuthStore } from "@/store/auth.store";
+import { useMessageStore } from "@/store/message.store";
+import { useNotificationStore } from "@/store/notification.store";
+import { useRoomStore } from "@/store/room.store";
+import { useSocketStore } from "@/store/socket.store";
+import { useTypingStore } from "@/store/typing.store";
+import { Conversation } from "@/types/conversation";
+import { Message } from "@/types/message";
+import { SocketEvent } from "@/types/socket";
+import MessageInput from "./message-input";
+import MessageList from "./message-list";
 import RoomHeader from "./room-header";
 
-export default function ChatWindow() {
-    const user = useAuthStore((state) => state.user);
-    const activeRoom = useRoomStore((state) => state.activeRoom);
-    const setMessages = useMessageStore((state) => state.setMessages);
-    const roomMessages = useMessageStore((state) => state.messages);
-    const messages = activeRoom ? roomMessages[activeRoom.id] || [] : [];
-    const bottomRef = useRef<HTMLDivElement>(null);
-    const typingState = useTypingStore((state) => state.typingUsers);
-    const clearUnread = useRoomStore((state) => state.clearUnread);
-    const typingUserIds = activeRoom ? typingState[activeRoom.id] || [] : [];
-    const typingUsers = typingUserIds.map(
-        (userId) =>
-            activeRoom?.members.find((member) => member.id === userId)?.username ||
-            "Someone",
+const NO_MESSAGES: Message[] = [];
+const NO_USERS: string[] = [];
+
+//
+// Mounted with key={room.id}, so all local state is per room
+//
+export default function ChatWindow({ room }: { room: Conversation }) {
+    const roomId = room.id;
+    const currentUserId = useAuthStore((state) => state.user?.id);
+    const connected = useSocketStore((state) => state.connected);
+    const pageVisible = usePageVisible();
+    const messages = useMessageStore(
+        (state) => state.messages[roomId] ?? NO_MESSAGES,
     );
-    const prependMessages = useMessageStore((state) => state.prependMessages);
-    const [loadingMore, setLoadingMore] = useState(false);
-    const oldestMessage = messages[0];
-    const containerRef = useRef<HTMLDivElement>(null);
-    const hasMore = useMessageStore((state) =>
-        activeRoom ? (state.hasMore[activeRoom.id] ?? true) : true,
+    const hasMore = useMessageStore((state) => state.hasMore[roomId] ?? false);
+    const typingUserIds = useTypingStore(
+        (state) => state.typingUsers[roomId] ?? NO_USERS,
     );
 
-    const setHasMore = useMessageStore((state) => state.setHasMore);
+    const [loaded, setLoaded] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const loadedRef = useRef(false);
+    const atBottomRef = useRef(true);
+    const previousRef = useRef<{ firstId?: string; lastId?: string; height: number }>({
+        height: 0,
+    });
+
+    const firstId = messages[0]?.id;
+    const lastMessage = messages[messages.length - 1];
+    const lastId = lastMessage?.id;
+
+    //
+    // Load the newest page on open, and again after a reconnect
+    //
+    useEffect(() => {
+        if (!connected && loadedRef.current) {
+            return;
+        }
+
+        getMessages(roomId)
+            .then((page) => {
+                useMessageStore
+                    .getState()
+                    .setMessages(roomId, page.messages, page.hasMore);
+                loadedRef.current = true;
+                setLoaded(true);
+            })
+            .catch(() => toast.error("Messages could not be loaded", { id: "load" }));
+    }, [roomId, connected]);
+
+    //
+    // Mark as read while the user is actually looking at the room
+    //
+    useEffect(() => {
+        if (!connected || !pageVisible || !loaded) {
+            return;
+        }
+
+        sendSocketEvent({
+            event: SocketEvent.ROOM_MESSAGE_SEEN,
+            data: { roomId },
+        });
+        useRoomStore.getState().clearUnread(roomId);
+        useNotificationStore.getState().markRoomRead(roomId);
+    }, [roomId, connected, pageVisible, loaded, lastId]);
+
+    //
+    // Stay at the newest message unless the user scrolled up to read;
+    // keep the view still when older messages are added above it
+    //
+    useLayoutEffect(() => {
+        const container = scrollRef.current!;
+        const previous = previousRef.current;
+        const onlyOlderAdded =
+            previous.lastId === lastId && previous.firstId !== firstId;
+
+        if (onlyOlderAdded && !atBottomRef.current) {
+            container.scrollTop += container.scrollHeight - previous.height;
+        } else if (atBottomRef.current || lastMessage?.senderId === currentUserId) {
+            container.scrollTop = container.scrollHeight;
+        }
+
+        previousRef.current = {
+            firstId,
+            lastId,
+            height: container.scrollHeight,
+        };
+    }, [firstId, lastId, lastMessage?.senderId, currentUserId]);
+
+    function keepAtBottom() {
+        if (atBottomRef.current && scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+    }
 
     async function loadMore() {
-        if (!activeRoom || !oldestMessage || loadingMore) {
+        if (loadingMore || !hasMore || !firstId) {
             return;
         }
-        if (!hasMore) {
-            return;
-        }
+
         setLoadingMore(true);
+
         try {
-            const response = await getMessages(activeRoom.id, oldestMessage.id);
-            prependMessages(activeRoom.id, [...response.messages].reverse());
-            if (response.messages.length < 20) {
-                setHasMore(activeRoom.id, false);
-            }
-        } catch (error) {
-            console.error(error);
+            const page = await getMessages(roomId, firstId);
+
+            useMessageStore
+                .getState()
+                .prependMessages(roomId, page.messages, page.hasMore);
+        } catch {
+            toast.error("Earlier messages could not be loaded", { id: "load" });
         } finally {
             setLoadingMore(false);
         }
     }
 
-    const previousCount = useRef(0);
-    const lastSeenSentFor = useRef<string | null>(null);
+    function handleScroll() {
+        const { scrollTop, scrollHeight, clientHeight } = scrollRef.current!;
 
+        atBottomRef.current = scrollHeight - scrollTop - clientHeight < 80;
 
-
-    useEffect(() => {
-        if (messages.length > previousCount.current && !loadingMore) {
-            bottomRef.current?.scrollIntoView({
-                behavior: "smooth",
-            });
+        if (scrollTop < 100 && !atBottomRef.current) {
+            loadMore();
         }
-
-        previousCount.current = messages.length;
-    }, [messages, loadingMore]);
-
-    useEffect(() => {
-        if (!activeRoom) {
-            return;
-        }
-        clearUnread(activeRoom.id);
-        async function loadMessages() {
-            try {
-                const data = await getMessages(activeRoom!.id);
-                setHasMore(activeRoom!.id, true);
-                setMessages(activeRoom!.id, [...data.messages].reverse());
-            } catch (error) {
-                console.error(error);
-            }
-        }
-        loadMessages();
-    }, [activeRoom?.id, setMessages]);
-
-    useEffect(() => {
-        if (!activeRoom) {
-            return;
-        }
-
-        //
-        // The server subscribes us to all our rooms on connect;
-        // this is an idempotent re-subscribe. We do not LEAVE_ROOM
-        // on switch, otherwise sidebar updates for this room stop.
-        //
-        sendSocketEvent({
-            event: SocketEvent.JOIN_ROOM,
-            data: {
-                roomId: activeRoom.id,
-            },
-        });
-    }, [activeRoom?.id]);
-
-    useEffect(() => {
-        if (!activeRoom) {
-            return;
-        }
-
-        //
-        // One event marks the whole room as read, sent when the room
-        // opens and whenever someone else's message arrives in it.
-        //
-        const lastMessage = messages[messages.length - 1];
-
-        if (!lastMessage || lastMessage.optimistic || lastMessage.senderId === user?.id) {
-            return;
-        }
-
-        if (lastSeenSentFor.current === lastMessage.id) {
-            return;
-        }
-
-        lastSeenSentFor.current = lastMessage.id;
-
-        sendSocketEvent({
-            event: SocketEvent.ROOM_MESSAGE_SEEN,
-            data: {
-                roomId: activeRoom.id,
-            },
-        });
-
-        clearUnread(activeRoom.id);
-    }, [messages, activeRoom?.id, user?.id]);
-
-    useEffect(() => {
-        const container = containerRef.current;
-        if (!container) {
-            return;
-        }
-        function handleScroll() {
-            if (container!.scrollTop < 100) {
-                loadMore();
-            }
-        }
-        container.addEventListener("scroll", handleScroll);
-
-        return () => {
-            container.removeEventListener("scroll", handleScroll);
-        };
-    }, [activeRoom]);
-
-    if (!activeRoom) {
-        return (
-            <div className="flex flex-1 items-center justify-center">
-                Select a room
-            </div>
-        );
     }
 
+    const typingNames = typingUserIds.map(
+        (userId) =>
+            room.members.find((member) => member.id === userId)?.username ?? "Someone",
+    );
+
     return (
-        <div className="flex flex-1 flex-col">
-            <RoomHeader room={activeRoom} />
+        <main className="flex min-w-0 flex-1 flex-col">
+            <RoomHeader room={room} />
 
-            <div ref={containerRef} className="flex-1 overflow-y-auto">
-                <MessageList />
+            <div
+                ref={scrollRef}
+                onScroll={handleScroll}
+                // Scroll position is kept by the layout effect above
+                className="flex-1 overflow-y-auto px-4 py-2 [overflow-anchor:none]"
+            >
+                {hasMore && (
+                    <button
+                        onClick={loadMore}
+                        disabled={loadingMore}
+                        className="mx-auto block rounded-lg px-3 py-1.5 text-sm font-medium text-brand"
+                    >
+                        {loadingMore ? "Loading…" : "Load earlier messages"}
+                    </button>
+                )}
+
+                {messages.length === 0 && (
+                    <p className="py-16 text-center text-muted">
+                        {loaded ? "No messages yet. Write the first one." : "Loading messages…"}
+                    </p>
+                )}
+
+                <MessageList room={room} messages={messages} onMediaLoad={keepAtBottom} />
             </div>
-            {typingUsers.length > 0 && (
-                <div className="px-4 pb-2 text-sm text-gray-500">
-                    {typingUsers.join(", ")}{" "}
-                    {typingUsers.length === 1 ? "is" : "are"} typing...
-                </div>
-            )}
 
-            <MessageInput />
+            <p className="h-6 shrink-0 truncate px-5 text-sm text-muted" aria-live="polite">
+                {typingNames.length > 0 &&
+                    (typingNames.length > 3
+                        ? "Several people are typing…"
+                        : `${typingNames.join(", ")} ${typingNames.length === 1 ? "is" : "are"} typing…`)}
+            </p>
 
-            <div ref={bottomRef} />
-        </div>
+            <MessageInput roomId={roomId} />
+        </main>
     );
 }

@@ -46,3 +46,39 @@ export async function markNotificationAsRead(
         },
     });
 }
+
+export async function deleteMessageNotifications(messageId: string) {
+    await prisma.notification.deleteMany({
+        where: {
+            metadata: {
+                path: ["messageId"],
+                equals: messageId,
+            },
+        },
+    });
+}
+
+export async function markAllNotificationsAsRead(
+    userId: string,
+    roomId?: string,
+) {
+    const { count } = await prisma.notification.updateMany({
+        where: {
+            userId,
+            isRead: false,
+            ...(roomId
+                ? {
+                    metadata: {
+                        path: ["roomId"],
+                        equals: roomId,
+                    },
+                }
+                : {}),
+        },
+        data: {
+            isRead: true,
+        },
+    });
+
+    return count;
+}
