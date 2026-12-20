@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { UserPlus } from "lucide-react";
+import { SignOutIcon, UserPlusIcon } from "@phosphor-icons/react";
 import { apiErrorMessage } from "@/lib/api/client";
 import { formatLastSeen } from "@/lib/utils/date";
 import {
@@ -16,6 +16,9 @@ import { usePresenceStore } from "@/store/presence.store";
 import { useRoomStore } from "@/store/room.store";
 import { Conversation, ConversationMember } from "@/types/conversation";
 import Avatar from "../avatar";
+import { Button } from "../button";
+import { Input } from "../input";
+import ConfirmDialog from "./confirm-dialog";
 import Modal from "./modal";
 import UserPicker from "./user-picker";
 
@@ -34,6 +37,7 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
     const [adding, setAdding] = useState(false);
     const [name, setName] = useState(room.name);
     const [confirmingLeave, setConfirmingLeave] = useState(false);
+    const [removing, setRemoving] = useState<ConversationMember | null>(null);
 
     const isOwner = room.members.some(
         (member) => member.id === currentUserId && member.role === "OWNER",
@@ -61,6 +65,8 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
     }
 
     async function handleRemove(member: ConversationMember) {
+        setRemoving(null);
+
         try {
             await removeRoomMember(room.id, member.id);
             toast.success(`${member.username} removed`);
@@ -101,29 +107,29 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
                         <label className="text-sm font-medium" htmlFor="rename-group">
                             Group name
                         </label>
-                        <input
+                        <Input
                             id="rename-group"
                             value={name}
                             onChange={(event) => setName(event.target.value)}
                             maxLength={100}
-                            className="mt-1 w-full rounded-lg border border-line bg-ground px-3 py-2"
+                            className="mt-1.5"
                         />
                     </div>
-                    <button
+                    <Button
+                        type="submit"
                         disabled={!name.trim() || name.trim() === room.name}
-                        className="rounded-lg bg-brand px-4 py-2 font-medium text-on-brand disabled:opacity-50"
                     >
                         Rename
-                    </button>
+                    </Button>
                 </form>
             )}
 
             <button
                 onClick={() => setAdding(true)}
-                className="flex w-full items-center gap-3 rounded-lg py-2 font-medium text-brand"
+                className="flex w-full items-center gap-3 rounded-lg py-2 text-sm font-medium text-link"
             >
-                <span className="flex size-10 items-center justify-center rounded-full bg-ground">
-                    <UserPlus size={18} />
+                <span className="flex size-10 items-center justify-center rounded-full bg-muted">
+                    <UserPlusIcon size={18} />
                 </span>
                 Add people
             </button>
@@ -134,7 +140,7 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
                     const isSelf = member.id === currentUserId;
 
                     return (
-                        <li key={member.id} className="flex items-center gap-3 py-2">
+                        <li key={member.id} className="flex items-center gap-3 py-2 text-sm">
                             <Avatar
                                 id={member.id}
                                 name={member.username}
@@ -144,59 +150,58 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
                             <div className="min-w-0 flex-1">
                                 <div className="truncate">
                                     {member.username}
-                                    {isSelf && <span className="text-muted"> (you)</span>}
+                                    {isSelf && <span className="text-muted-foreground"> (you)</span>}
                                 </div>
-                                <div className="text-sm text-muted">
+                                <div className="text-xs text-muted-foreground">
                                     {online ? "Online" : formatLastSeen(member.lastSeen)}
                                     {member.role === "OWNER" && " (owner)"}
                                 </div>
                             </div>
                             {isOwner && !isSelf && (
-                                <button
-                                    onClick={() => handleRemove(member)}
+                                <Button
+                                    variant="destructive-outline"
+                                    size="sm"
+                                    onClick={() => setRemoving(member)}
                                     aria-label={`Remove ${member.username}`}
-                                    className="rounded-lg px-3 py-1.5 text-sm text-alert hover:bg-ground"
                                 >
                                     Remove
-                                </button>
+                                </Button>
                             )}
                         </li>
                     );
                 })}
             </ul>
 
-            <div className="mt-4 border-t border-line pt-4">
-                {confirmingLeave ? (
-                    <div>
-                        <p className="text-sm">
-                            {room.members.length === 1
-                                ? "You're the last person here. Leaving deletes the group and its messages."
-                                : "You won't see this group or its messages unless someone adds you again."}
-                        </p>
-                        <div className="mt-3 flex gap-2">
-                            <button
-                                onClick={handleLeave}
-                                className="rounded-lg bg-alert px-4 py-2 font-medium text-on-alert"
-                            >
-                                Leave group
-                            </button>
-                            <button
-                                onClick={() => setConfirmingLeave(false)}
-                                className="rounded-lg px-4 py-2 hover:bg-ground"
-                            >
-                                Stay
-                            </button>
-                        </div>
-                    </div>
-                ) : (
-                    <button
-                        onClick={() => setConfirmingLeave(true)}
-                        className="font-medium text-alert"
-                    >
-                        Leave group
-                    </button>
-                )}
+            <div className="mt-4 border-t pt-4">
+                <Button variant="destructive-outline" onClick={() => setConfirmingLeave(true)}>
+                    <SignOutIcon />
+                    Leave group
+                </Button>
             </div>
+
+            {confirmingLeave && (
+                <ConfirmDialog
+                    title={`Leave ${room.name}?`}
+                    description={
+                        room.members.length === 1
+                            ? "You're the last person here. Leaving deletes the group and its messages."
+                            : "You won't see this group or its messages unless someone adds you again."
+                    }
+                    confirmLabel="Leave group"
+                    cancelLabel="Stay"
+                    onConfirm={handleLeave}
+                    onClose={() => setConfirmingLeave(false)}
+                />
+            )}
+            {removing && (
+                <ConfirmDialog
+                    title={`Remove ${removing.username}?`}
+                    description="They will lose access to this group and its messages."
+                    confirmLabel="Remove"
+                    onConfirm={() => handleRemove(removing)}
+                    onClose={() => setRemoving(null)}
+                />
+            )}
         </Modal>
     );
 }

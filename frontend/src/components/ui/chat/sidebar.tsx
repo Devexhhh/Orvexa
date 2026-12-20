@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { LogOut, SquarePen, Users } from "lucide-react";
+import {
+    BookmarkSimpleIcon,
+    MagnifyingGlassIcon,
+    NotePencilIcon,
+    UserPlusIcon,
+    UsersThreeIcon,
+} from "@phosphor-icons/react";
 import { messagePreview } from "@/lib/chat/preview";
 import { formatListTime } from "@/lib/utils/date";
 import { useAuthStore } from "@/store/auth.store";
@@ -11,9 +17,17 @@ import { useSocketStore } from "@/store/socket.store";
 import { useTypingStore } from "@/store/typing.store";
 import { Conversation } from "@/types/conversation";
 import Avatar from "../avatar";
+import { Button } from "../button";
+import Loader from "../loader";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../menu";
 import CreateRoomModal from "../modals/create-room-modal";
 import NewChatModal from "../modals/new-chat-modal";
-import NotificationBell from "./notification-bell";
+
+const FILTERS = {
+    All: () => true,
+    Unread: (room: Conversation) => room.unreadCount > 0,
+    Groups: (room: Conversation) => room.isGroup,
+};
 
 function ConversationItem({ room }: { room: Conversation }) {
     const currentUserId = useAuthStore((state) => state.user?.id);
@@ -31,9 +45,15 @@ function ConversationItem({ room }: { room: Conversation }) {
     const last = room.lastMessage;
     let preview = room.isGroup ? "Say hello to the group" : "Say hello";
 
+    if (room.isSaved) {
+        preview = "Notes, links and files for yourself";
+    }
+
     if (last) {
         const author =
-            last.sender.id === currentUserId
+            room.isSaved
+                ? ""
+                : last.sender.id === currentUserId
                 ? "You: "
                 : room.isGroup
                     ? `${last.sender.username}: `
@@ -49,32 +69,38 @@ function ConversationItem({ room }: { room: Conversation }) {
             <button
                 onClick={() => openRoom(room.id)}
                 aria-current={active}
-                className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left ${active ? "bg-ground" : "hover:bg-ground/60"}`}
+                className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${active ? "bg-card shadow-xs" : "hover:bg-accent"}`}
             >
-                <Avatar
-                    id={other?.id ?? room.id}
-                    name={room.name}
-                    src={room.avatar}
-                    online={!!other && onlineUsers.includes(other.id)}
-                    size={44}
-                />
+                {room.isSaved ? (
+                    <span className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <BookmarkSimpleIcon size={20} weight="fill" />
+                    </span>
+                ) : (
+                    <Avatar
+                        id={other?.id ?? room.id}
+                        name={room.name}
+                        src={room.avatar}
+                        online={!!other && onlineUsers.includes(other.id)}
+                        group={room.isGroup}
+                    />
+                )}
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                         <span className="truncate font-semibold">{room.name}</span>
                         {last && (
-                            <span className="shrink-0 text-xs text-muted">
+                            <span className="shrink-0 text-xs text-muted-foreground">
                                 {formatListTime(last.createdAt)}
                             </span>
                         )}
                     </span>
                     <span className="flex items-center justify-between gap-2">
                         <span
-                            className={`truncate text-sm ${room.unreadCount ? "font-medium" : "text-muted"}`}
+                            className={`truncate text-[0.8125rem] ${room.unreadCount ? "font-medium" : "text-muted-foreground"}`}
                         >
                             {typing ? "Typing…" : preview}
                         </span>
                         {room.unreadCount > 0 && (
-                            <span className="min-w-5 shrink-0 rounded-full bg-alert px-1.5 text-center text-xs leading-5 font-semibold text-on-alert">
+                            <span className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs leading-5 font-semibold text-white">
                                 {room.unreadCount > 99 ? "99+" : room.unreadCount}
                                 <span className="sr-only"> unread</span>
                             </span>
@@ -87,103 +113,113 @@ function ConversationItem({ room }: { room: Conversation }) {
 }
 
 export default function Sidebar() {
-    const user = useAuthStore((state) => state.user);
-    const signOut = useAuthStore((state) => state.signOut);
     const rooms = useRoomStore((state) => state.rooms);
     const loaded = useRoomStore((state) => state.loaded);
     const hasActiveRoom = useRoomStore((state) => !!state.activeRoomId);
     const connected = useSocketStore((state) => state.connected);
     const [query, setQuery] = useState("");
+    const [filter, setFilter] = useState<keyof typeof FILTERS>("All");
     const [modal, setModal] = useState<"group" | "chat" | null>(null);
 
-    const matches = rooms.filter((room) =>
-        room.name.toLowerCase().includes(query.trim().toLowerCase()),
-    );
+    const matches = rooms
+        .filter(FILTERS[filter])
+        .filter((room) =>
+            room.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .sort((a, b) => Number(b.isSaved) - Number(a.isSaved));
 
     let notice: string | null = null;
 
-    if (!loaded) {
-        notice = "Loading…";
-    } else if (rooms.length === 0) {
-        notice = "No conversations yet. Start a chat or create a group.";
-    } else if (matches.length === 0) {
-        notice = `No conversation matches "${query.trim()}"`;
+    if (matches.length === 0) {
+        if (query.trim()) {
+            notice = `No conversation matches "${query.trim()}"`;
+        } else if (filter === "Unread") {
+            notice = "You're all caught up.";
+        } else {
+            notice = "No groups yet. Create one with the pencil button above.";
+        }
     }
 
     return (
         <aside
-            className={`w-full shrink-0 flex-col border-r border-line bg-panel md:flex md:w-80 ${hasActiveRoom ? "hidden" : "flex"}`}
+            className={`min-h-0 w-full flex-1 flex-col md:flex md:w-76 md:flex-none ${hasActiveRoom ? "hidden" : "flex"}`}
         >
-            <header className="flex items-center justify-between px-4 pt-4">
-                <h1 className="text-2xl font-bold tracking-tight text-brand">Orvexa</h1>
-                <div className="flex">
-                    <NotificationBell />
-                    <button
-                        onClick={() => setModal("group")}
-                        aria-label="New group"
-                        title="New group"
-                        className="rounded-lg p-2 text-muted hover:bg-ground"
-                    >
-                        <Users size={20} />
-                    </button>
-                    <button
-                        onClick={() => setModal("chat")}
-                        aria-label="New chat"
-                        title="New chat"
-                        className="rounded-lg p-2 text-muted hover:bg-ground"
-                    >
-                        <SquarePen size={20} />
-                    </button>
+            <header className="flex items-center justify-between px-4 pt-4 md:px-3">
+                <div>
+                    <h1 className="text-lg leading-tight font-bold">Chats</h1>
+                    {!connected && (
+                        <p role="status" className="text-xs text-muted-foreground">
+                            Reconnecting…
+                        </p>
+                    )}
                 </div>
+                <Menu>
+                    <MenuTrigger
+                        render={<Button size="icon" aria-label="New chat or group" />}
+                    >
+                        <NotePencilIcon weight="bold" />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                        <MenuItem onClick={() => setModal("chat")}>
+                            <UserPlusIcon />
+                            New chat
+                        </MenuItem>
+                        <MenuItem onClick={() => setModal("group")}>
+                            <UsersThreeIcon />
+                            New group
+                        </MenuItem>
+                    </MenuPopup>
+                </Menu>
             </header>
 
-            <div className="p-4 pb-2">
-                <input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    type="search"
-                    placeholder="Search conversations"
-                    aria-label="Search conversations"
-                    className="w-full rounded-lg bg-ground px-3 py-2 placeholder:text-muted"
-                />
+            <div className="px-4 pt-3 md:px-3">
+                <div className="relative">
+                    <MagnifyingGlassIcon
+                        size={16}
+                        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <input
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        type="search"
+                        placeholder="Search"
+                        aria-label="Search conversations"
+                        className="w-full rounded-xl bg-accent py-2 pr-3 pl-9 text-sm placeholder:text-muted-foreground"
+                    />
+                </div>
+
+                <div className="flex gap-1 py-2.5" role="group" aria-label="Filter conversations">
+                    {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((name) => (
+                        <button
+                            key={name}
+                            onClick={() => setFilter(name)}
+                            aria-pressed={filter === name}
+                            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === name ? "bg-foreground text-background" : "text-muted-foreground hover:bg-accent"}`}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
             </div>
 
-            <nav aria-label="Conversations" className="flex-1 overflow-y-auto px-2">
-                {notice && (
-                    <p className="px-6 py-10 text-center text-sm text-muted">{notice}</p>
+            <section aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 md:px-1">
+                {!loaded ? (
+                    <div className="pt-16">
+                        <Loader label="Loading chats" />
+                    </div>
+                ) : (
+                    notice && (
+                        <p className="px-6 py-10 text-center text-sm text-muted-foreground">
+                            {notice}
+                        </p>
+                    )
                 )}
-                <ul>
+                <ul className="space-y-0.5">
                     {matches.map((room) => (
                         <ConversationItem key={room.id} room={room} />
                     ))}
                 </ul>
-            </nav>
-
-            {user && (
-                <footer className="flex items-center gap-3 border-t border-line p-3">
-                    <Avatar
-                        id={user.id}
-                        name={user.username}
-                        src={user.avatar}
-                        online={connected}
-                        size={36}
-                    />
-                    <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{user.username}</div>
-                        <div className="text-sm text-muted" role="status">
-                            {connected ? "Online" : "Reconnecting…"}
-                        </div>
-                    </div>
-                    <button
-                        onClick={signOut}
-                        aria-label="Sign out"
-                        title="Sign out"
-                        className="rounded-lg p-2 text-muted hover:bg-ground"
-                    >
-                        <LogOut size={18} />
-                    </button>
-                </footer>
-            )}
+            </section>
 
             {modal === "group" && <CreateRoomModal onClose={() => setModal(null)} />}
             {modal === "chat" && <NewChatModal onClose={() => setModal(null)} />}

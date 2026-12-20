@@ -244,6 +244,53 @@ export async function createDirectRoom(
 }
 
 //
+// Returns the new room's id, or null when the user already has one
+//
+export async function createSavedRoomIfMissing(userId: string) {
+    const existing = await prisma.room.findUnique({
+        where: {
+            savedForId: userId,
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    if (existing) {
+        return null;
+    }
+
+    try {
+        const room = await prisma.room.create({
+            data: {
+                name: "Saved messages",
+                savedForId: userId,
+                members: {
+                    create: {
+                        userId,
+                        role: RoomRole.OWNER,
+                    },
+                },
+            },
+        });
+
+        return room.id;
+    } catch (error) {
+        //
+        // Another tab created it at the same moment
+        //
+        if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+        ) {
+            return null;
+        }
+
+        throw error;
+    }
+}
+
+//
 // Map a room to the conversation shape
 // as seen by `userId`
 //
@@ -273,6 +320,7 @@ function toConversation(
         avatar,
         isDirect: room.isDirect,
         isGroup: room.isGroup,
+        isSaved: room.savedForId !== null,
         unreadCount,
         lastMessage: room.messages[0] || null,
         updatedAt: room.messages[0]?.createdAt || room.createdAt,

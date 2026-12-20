@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Bell } from "lucide-react";
+import { BellIcon } from "@phosphor-icons/react";
 import { canAskForDesktopNotifications } from "@/lib/desktop-notifications";
 import { formatListTime } from "@/lib/utils/date";
 import { markAllNotificationsRead } from "@/services/notification.service";
 import { useNotificationStore } from "@/store/notification.store";
 import { useRoomStore } from "@/store/room.store";
 import { AppNotification } from "@/types/notification";
+import { Button } from "../button";
 import Modal from "../modals/modal";
+import RailButton from "./rail-button";
 
 export default function NotificationBell() {
     const notifications = useNotificationStore((state) => state.notifications);
@@ -39,18 +41,13 @@ export default function NotificationBell() {
 
     return (
         <>
-            <button
+            <RailButton
+                label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                badge={unreadCount > 0}
                 onClick={handleOpen}
-                aria-label={
-                    unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"
-                }
-                className="relative rounded-lg p-2 text-muted hover:bg-ground"
             >
-                <Bell size={20} />
-                {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 size-2.5 rounded-full border-2 border-panel bg-alert" />
-                )}
-            </button>
+                <BellIcon />
+            </RailButton>
 
             {open && (
                 <Modal title="Notifications" onClose={() => setOpen(false)}>
@@ -59,14 +56,14 @@ export default function NotificationBell() {
                             onClick={() =>
                                 Notification.requestPermission().then(() => setCanAsk(false))
                             }
-                            className="mb-3 w-full rounded-lg bg-ground px-3 py-2 text-left text-sm font-medium text-brand"
+                            className="mb-3 w-full rounded-lg bg-muted px-3 py-2 text-left text-sm font-medium text-link"
                         >
                             Also notify me when Orvexa is in the background
                         </button>
                     )}
 
                     {notifications.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-muted">
+                        <p className="py-8 text-center text-sm text-muted-foreground">
                             New messages and group invites will show up here.
                         </p>
                     ) : (
@@ -75,10 +72,10 @@ export default function NotificationBell() {
                                 <li key={item.id}>
                                     <button
                                         onClick={() => handleSelect(item)}
-                                        className="flex w-full items-start gap-3 rounded-lg p-2 text-left hover:bg-ground"
+                                        className="flex w-full items-start gap-3 rounded-lg p-2 text-left hover:bg-muted"
                                     >
                                         <span
-                                            className={`mt-2 size-2 shrink-0 rounded-full ${item.isRead ? "" : "bg-alert"}`}
+                                            className={`mt-2 size-2 shrink-0 rounded-full ${item.isRead ? "" : "bg-destructive"}`}
                                         />
                                         <span className="min-w-0 flex-1">
                                             <span
@@ -86,11 +83,11 @@ export default function NotificationBell() {
                                             >
                                                 {item.title}
                                             </span>
-                                            <span className="block truncate text-sm text-muted">
+                                            <span className="block truncate text-sm text-muted-foreground">
                                                 {item.content}
                                             </span>
                                         </span>
-                                        <span className="text-xs text-muted">
+                                        <span className="text-xs text-muted-foreground">
                                             {formatListTime(item.createdAt)}
                                         </span>
                                     </button>
@@ -100,12 +97,14 @@ export default function NotificationBell() {
                     )}
 
                     {unreadCount > 0 && (
-                        <button
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="mt-3"
                             onClick={handleMarkAllRead}
-                            className="mt-3 font-medium text-brand"
                         >
                             Mark all as read
-                        </button>
+                        </Button>
                     )}
                 </Modal>
             )}

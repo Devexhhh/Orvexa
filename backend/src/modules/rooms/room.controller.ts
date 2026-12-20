@@ -4,6 +4,7 @@ import {
     createRoomService,
     addMemberService,
     createOrGetDirectRoomService,
+    ensureSavedRoomService,
     getUserConversationsService,
     removeMemberService,
     renameRoomService,
@@ -102,6 +103,12 @@ export async function getUserConversationsController(
     req: Request,
     res: Response,
 ) {
+    const savedRoom = await ensureSavedRoomService(req.userId!);
+
+    if (savedRoom) {
+        await notifyRoomAdded(req.userId!, savedRoom.id, savedRoom);
+    }
+
     const conversations = await getUserConversationsService(req.userId!);
 
     return res.status(200).json({

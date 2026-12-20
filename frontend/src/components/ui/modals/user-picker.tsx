@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { getUsers, UserSummary } from "@/services/user.service";
 import { usePresenceStore } from "@/store/presence.store";
 import Avatar from "../avatar";
+import { Button } from "../button";
+import { Input } from "../input";
+import Loader from "../loader";
 
 interface UserPickerProps {
     actionLabel: string;
@@ -45,30 +48,32 @@ export default function UserPicker({
 
     if (failed) {
         notice = "People could not be loaded. Close this and try again.";
-    } else if (!users) {
-        notice = "Loading people…";
-    } else if (candidates.length === 0) {
+    } else if (users && candidates.length === 0) {
         notice = emptyText;
-    } else if (matches.length === 0) {
+    } else if (users && matches.length === 0) {
         notice = `Nobody matches "${query.trim()}"`;
     }
 
     return (
         <div>
-            <input
+            <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search people"
                 aria-label="Search people"
                 autoFocus
-                className="w-full rounded-lg border border-line bg-ground px-3 py-2 placeholder:text-muted"
             />
 
-            {notice && <p className="py-8 text-center text-sm text-muted">{notice}</p>}
+            {!users && !failed && (
+                <div className="py-8">
+                    <Loader label="Loading people" />
+                </div>
+            )}
+            {notice && <p className="py-8 text-center text-sm text-muted-foreground">{notice}</p>}
 
             <ul className="mt-3 max-h-72 overflow-y-auto">
                 {matches.map((user) => (
-                    <li key={user.id} className="flex items-center gap-3 py-2">
+                    <li key={user.id} className="flex items-center gap-3 py-2 text-sm">
                         <Avatar
                             id={user.id}
                             name={user.username}
@@ -76,14 +81,16 @@ export default function UserPicker({
                             online={onlineUsers.includes(user.id)}
                         />
                         <span className="min-w-0 flex-1 truncate">{user.username}</span>
-                        <button
+                        <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => pick(user)}
+                            loading={busyId === user.id}
                             disabled={busyId !== null}
                             aria-label={`${actionLabel} ${user.username}`}
-                            className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-on-brand disabled:opacity-50"
                         >
                             {actionLabel}
-                        </button>
+                        </Button>
                     </li>
                 ))}
             </ul>

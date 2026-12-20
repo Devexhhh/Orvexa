@@ -124,6 +124,15 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
             rooms.setMemberLastSeen(data.userId, data.lastSeen);
             break;
 
+        case SocketEvent.USER_UPDATED:
+            rooms.updateProfile(data, currentUserId);
+            messages.updateSender(data);
+
+            if (data.id === currentUserId) {
+                useAuthStore.getState().updateUser(data);
+            }
+            break;
+
         case SocketEvent.NEW_NOTIFICATION:
             if (isViewing(data.metadata?.roomId)) {
                 markNotificationRead(data.id).catch(console.error);

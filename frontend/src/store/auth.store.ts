@@ -21,6 +21,7 @@ interface AuthState {
 
     signIn: (token: string) => Promise<void>;
     signOut: () => void;
+    updateUser: (changes: Partial<User>) => void;
 }
 
 function isUnauthorized(error: unknown) {
@@ -45,6 +46,11 @@ export const useAuthStore = create<AuthState>((set) => ({
             }
         }
     },
+
+    updateUser: (changes) =>
+        set((state) => ({
+            user: state.user && { ...state.user, ...changes },
+        })),
 
     //
     // Also clears everything that belongs to this account,

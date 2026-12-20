@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "@modules/auth/auth.middleware";
-import { getAllUsersController } from "./user.controller";
+import { getAllUsersController, updateProfileController } from "./user.controller";
 
 const router = Router();
 
@@ -9,6 +9,8 @@ router.get(
     authenticate,
     getAllUsersController,
 );
+
+router.patch("/me", authenticate, updateProfileController);
 
 //
 // Adding members lives in the rooms module:

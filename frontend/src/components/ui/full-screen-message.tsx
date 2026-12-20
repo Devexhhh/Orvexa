@@ -4,7 +4,7 @@ export default function FullScreenMessage({
     children: React.ReactNode;
 }) {
     return (
-        <main className="flex h-dvh items-center justify-center p-6 text-center text-muted">
+        <main className="dotted flex h-dvh items-center justify-center p-6 text-center text-sm text-muted-foreground">
             <div className="max-w-sm">{children}</div>
         </main>
     );

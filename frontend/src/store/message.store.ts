@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { PublicProfile } from "@/services/user.service";
 import { Message, ReplyPreview } from "@/types/message";
 
 interface MessageState {
@@ -12,6 +13,7 @@ interface MessageState {
     patchMessage: (roomId: string, messageId: string, patch: Partial<Message>) => void;
     editMessage: (roomId: string, messageId: string, content: string) => void;
     deleteMessage: (roomId: string, messageId: string, content: string) => void;
+    updateSender: (profile: PublicProfile) => void;
     markRoomRead: (roomId: string, userId: string) => void;
     failPending: (clientId?: string) => void;
     removeRoom: (roomId: string) => void;
@@ -144,6 +146,26 @@ export const useMessageStore = create<MessageState>((set) => {
                 { content, isDeleted: true, fileUrl: null, reactions: [] },
                 { content, isDeleted: true },
             ),
+
+        updateSender: (profile) =>
+            set((state) => ({
+                messages: Object.fromEntries(
+                    Object.entries(state.messages).map(([roomId, messages]) => [
+                        roomId,
+                        messages.map((message) => ({
+                            ...message,
+                            sender:
+                                message.senderId === profile.id
+                                    ? profile
+                                    : message.sender,
+                            replyTo:
+                                message.replyTo?.sender.id === profile.id
+                                    ? { ...message.replyTo, sender: profile }
+                                    : message.replyTo,
+                        })),
+                    ]),
+                ),
+            })),
 
         markRoomRead: (roomId, userId) =>
             updateRoom(roomId, (messages) =>

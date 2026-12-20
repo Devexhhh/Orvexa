@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { PublicProfile } from "@/services/user.service";
 import {
     Conversation,
     ConversationMember,
@@ -23,6 +24,7 @@ interface RoomState {
         userId: string,
         newOwnerId?: string | null,
     ) => void;
+    updateProfile: (profile: PublicProfile, currentUserId?: string) => void;
     setMemberLastSeen: (userId: string, lastSeen: string) => void;
     setLastMessage: (roomId: string, message: LastMessage) => void;
     patchLastMessage: (
@@ -123,6 +125,37 @@ export const useRoomStore = create<RoomState>((set) => {
                     ),
             })),
 
+        //
+        // Someone changed their name or photo. A direct chat
+        // is named after the other person, so it changes too.
+        //
+        updateProfile: (profile, currentUserId) =>
+            set((state) => ({
+                rooms: state.rooms.map((room) => {
+                    if (!room.members.some((member) => member.id === profile.id)) {
+                        return room;
+                    }
+
+                    const isOtherPerson =
+                        room.isDirect && profile.id !== currentUserId;
+
+                    return {
+                        ...room,
+                        name: isOtherPerson ? profile.username : room.name,
+                        avatar: isOtherPerson ? profile.avatar : room.avatar,
+                        members: room.members.map((member) =>
+                            member.id === profile.id
+                                ? { ...member, ...profile }
+                                : member,
+                        ),
+                        lastMessage:
+                            room.lastMessage?.sender.id === profile.id
+                                ? { ...room.lastMessage, sender: profile }
+                                : room.lastMessage,
+                    };
+                }),
+            })),
+
         setMemberLastSeen: (userId, lastSeen) =>
             set((state) => ({
                 rooms: state.rooms.map((room) =>
@@ -169,6 +202,10 @@ export const useRoomStore = create<RoomState>((set) => {
         reset: () => set({ rooms: [], loaded: false, activeRoomId: null }),
     };
 });
+
+export function useSavedRoomId() {
+    return useRoomStore((state) => state.rooms.find((room) => room.isSaved)?.id);
+}
 
 export function useActiveRoom() {
     return useRoomStore((state) =>

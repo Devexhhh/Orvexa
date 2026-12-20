@@ -26,6 +26,7 @@ model User {
   lastSeen      DateTime?
   notifications Notification[]
   reactions     MessageReaction[]
+  savedRoom     Room?
 }
 
 model Room {
@@ -36,6 +37,10 @@ model Room {
   members   RoomMember[]
   messages  Message[]
   isDirect  Boolean      @default(false)
+
+  // Set on a user's private "Saved messages" room, one per user
+  savedForId String? @unique
+  savedFor   User?   @relation(fields: [savedForId], references: [id])
 
   @@index([isDirect])
   @@index([isGroup])

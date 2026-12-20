@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Loader from "@/components/ui/loader";
 import FullScreenMessage from "@/components/ui/full-screen-message";
 import { useAuthStore } from "@/store/auth.store";
 
@@ -25,5 +26,9 @@ export default function AuthCallbackPage() {
             .then(() => router.replace("/"));
     }, [router]);
 
-    return <FullScreenMessage>Signing you in…</FullScreenMessage>;
+    return (
+        <FullScreenMessage>
+            <Loader label="Signing you in" />
+        </FullScreenMessage>
+    );
 }

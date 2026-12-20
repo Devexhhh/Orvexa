@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import {
+    ArrowLeftIcon,
+    BookmarkSimpleIcon,
+    UsersThreeIcon,
+} from "@phosphor-icons/react";
 import { formatLastSeen } from "@/lib/utils/date";
 import { useAuthStore } from "@/store/auth.store";
 import { usePresenceStore } from "@/store/presence.store";
 import { useRoomStore } from "@/store/room.store";
 import { Conversation } from "@/types/conversation";
 import Avatar from "../avatar";
+import { Button } from "../button";
 import GroupInfoModal from "../modals/group-info-modal";
 
 export default function RoomHeader({ room }: { room: Conversation }) {
@@ -23,7 +28,9 @@ export default function RoomHeader({ room }: { room: Conversation }) {
 
     let subtitle: string;
 
-    if (other) {
+    if (room.isSaved) {
+        subtitle = "Only you can see these";
+    } else if (other) {
         subtitle = otherOnline ? "Online" : formatLastSeen(other.lastSeen);
     } else {
         const onlineCount = room.members.filter((member) =>
@@ -34,34 +41,40 @@ export default function RoomHeader({ room }: { room: Conversation }) {
     }
 
     return (
-        <header className="flex items-center gap-3 border-b border-line bg-panel px-4 py-3">
+        <header className="flex items-center gap-3 border-b px-4 py-2.5">
             <button
                 onClick={() => openRoom(null)}
                 aria-label="Back to conversations"
-                className="-ml-2 rounded-lg p-2 text-muted hover:bg-ground md:hidden"
+                className="-ml-2 rounded-lg p-2 text-muted-foreground hover:bg-muted md:hidden"
             >
-                <ArrowLeft size={20} />
+                <ArrowLeftIcon size={20} />
             </button>
 
-            <Avatar
-                id={other?.id ?? room.id}
-                name={room.name}
-                src={room.avatar}
-                online={otherOnline}
-            />
+            {room.isSaved ? (
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <BookmarkSimpleIcon size={18} weight="fill" />
+                </span>
+            ) : (
+                <Avatar
+                    id={other?.id ?? room.id}
+                    name={room.name}
+                    src={room.avatar}
+                    online={otherOnline}
+                    group={room.isGroup}
+                    size={36}
+                />
+            )}
 
             <div className="min-w-0 flex-1">
-                <h2 className="truncate text-lg leading-tight font-semibold">{room.name}</h2>
-                <p className="truncate text-sm text-muted">{subtitle}</p>
+                <h2 className="truncate text-sm leading-tight font-semibold">{room.name}</h2>
+                <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
             </div>
 
             {room.isGroup && (
-                <button
-                    onClick={() => setInfoOpen(true)}
-                    className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-ground"
-                >
+                <Button variant="outline" onClick={() => setInfoOpen(true)}>
+                    <UsersThreeIcon />
                     Group info
-                </button>
+                </Button>
             )}
 
             {infoOpen && (

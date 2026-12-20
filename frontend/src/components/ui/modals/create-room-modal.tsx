@@ -5,6 +5,8 @@ import toast from "react-hot-toast";
 import { apiErrorMessage } from "@/lib/api/client";
 import { createRoom } from "@/services/room.service";
 import { useRoomStore } from "@/store/room.store";
+import { Button } from "../button";
+import { Input } from "../input";
 import Modal from "./modal";
 
 export default function CreateRoomModal({ onClose }: { onClose: () => void }) {
@@ -33,21 +35,23 @@ export default function CreateRoomModal({ onClose }: { onClose: () => void }) {
                 <label className="block text-sm font-medium" htmlFor="group-name">
                     Group name
                 </label>
-                <input
+                <Input
                     id="group-name"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     maxLength={100}
                     autoFocus
-                    className="mt-1 w-full rounded-lg border border-line bg-ground px-3 py-2"
+                    className="mt-1.5"
                 />
-                <p className="mt-2 text-sm text-muted">You can add people next.</p>
-                <button
-                    disabled={saving || !name.trim()}
-                    className="mt-5 w-full rounded-lg bg-brand py-2.5 font-medium text-on-brand disabled:opacity-50"
-                >
-                    Create group
-                </button>
+                <p className="mt-2 text-sm text-muted-foreground">You can add people next.</p>
+                <div className="mt-5 flex justify-end gap-2">
+                    <Button variant="ghost" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" loading={saving} disabled={!name.trim()}>
+                        Create group
+                    </Button>
+                </div>
             </form>
         </Modal>
     );

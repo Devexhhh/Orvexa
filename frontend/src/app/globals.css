@@ -1,57 +1,97 @@
 @import "tailwindcss";
 
-:root {
-    color-scheme: light dark;
+@custom-variant dark (&:is(.dark *));
 
-    --ground: #eaeef5;
-    --panel: #ffffff;
-    --ink: #17203d;
-    --muted: #5b6685;
-    --line: #d5dce8;
-    --brand: #24357a;
-    --on-brand: #ffffff;
-    --alert: #cf3f17;
-    --on-alert: #ffffff;
-    --online: #17894f;
-
-    /* Person colours: only the hue changes from person to person */
-    --person-l: 46%;
-    --person-c: 0.13;
+/* Slightly compact: everything sized in rem scales with this */
+html {
+    font-size: 93.75%;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --ground: #131a30;
-        --panel: #1d2643;
-        --ink: #e8ecf7;
-        --muted: #a0abcb;
-        --line: #333f66;
-        --brand: #a9bbff;
-        --on-brand: #131a30;
-        --alert: #ff8a65;
-        --on-alert: #2b0d03;
-        --online: #52d391;
-        --person-l: 78%;
-        --person-c: 0.11;
-    }
+:root {
+    color-scheme: light;
+
+    /* The canvas holds the navigation; the conversation sits on it as a sheet */
+    --background: #e9ebf2;
+    --sheet: #f7f8fb;
+    --foreground: #171a26;
+    --card: #ffffff;
+    --popover: #ffffff;
+    --muted: #eef0f5;
+    --muted-foreground: #5d6479;
+    --accent: #dde1ec;
+    --border: #dce0ea;
+    --input: #ccd2e0;
+    --primary: #3246d3;
+    --primary-foreground: #ffffff;
+    --link: #3246d3;
+    --destructive: #c8321f;
+    --destructive-foreground: #b32a19;
+    --online: #16875a;
+    --dots: rgb(23 26 38 / 9%);
+
+    /* Person colours: only the hue changes from person to person */
+    --person-l: 47%;
+    --person-c: 0.14;
+}
+
+.dark {
+    color-scheme: dark;
+
+    --background: #12141d;
+    --sheet: #191c28;
+    --foreground: #eaecf4;
+    --card: #242838;
+    --popover: #212534;
+    --muted: #272b3b;
+    --muted-foreground: #9ba2b8;
+    --accent: #272c3d;
+    --border: #2e3346;
+    --input: #3c4259;
+    --primary: #4b5fe6;
+    --primary-foreground: #ffffff;
+    --link: #9eabff;
+    --destructive: #d8432f;
+    --destructive-foreground: #ff9583;
+    --online: #43cf8e;
+    --dots: rgb(234 236 244 / 6%);
+    --person-l: 78%;
+    --person-c: 0.11;
 }
 
 @theme inline {
     --font-sans: var(--font-schibsted), system-ui, sans-serif;
+    --font-heading: var(--font-schibsted), system-ui, sans-serif;
+    --font-dots: var(--font-doto), var(--font-schibsted), sans-serif;
 
-    --color-ground: var(--ground);
-    --color-panel: var(--panel);
-    --color-ink: var(--ink);
+    --color-background: var(--background);
+    --color-sheet: var(--sheet);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--foreground);
     --color-muted: var(--muted);
-    --color-line: var(--line);
-    --color-brand: var(--brand);
-    --color-on-brand: var(--on-brand);
-    --color-alert: var(--alert);
-    --color-on-alert: var(--on-alert);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--foreground);
+    --color-secondary: var(--muted);
+    --color-secondary-foreground: var(--foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--primary);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-link: var(--link);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
     --color-online: var(--online);
 }
 
 @layer base {
+    * {
+        border-color: var(--border);
+    }
+
     html,
     body {
         height: 100%;
@@ -59,8 +99,9 @@
 
     body {
         overflow: hidden;
-        background: var(--ground);
-        color: var(--ink);
+        background: var(--background);
+        color: var(--foreground);
+        line-height: 1.45;
     }
 
     button:not(:disabled) {
@@ -68,9 +109,34 @@
     }
 
     :focus-visible {
-        outline: 2px solid var(--brand);
+        outline: 2px solid var(--link);
         outline-offset: 2px;
     }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--input) transparent;
+    }
+}
+
+@utility dotted {
+    background-image: radial-gradient(var(--dots) 1px, transparent 1.5px);
+    background-size: 18px 18px;
+}
+
+/* Magic UI animated theme toggler */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+html[data-magicui-theme-vt="active"]::view-transition-group(root) {
+    animation-duration: var(--magicui-theme-toggle-vt-duration);
+}
+
+html[data-magicui-theme-vt="active"]::view-transition-new(root) {
+    clip-path: var(--magicui-theme-vt-clip-from);
 }
 
 @media (prefers-reduced-motion: reduce) {

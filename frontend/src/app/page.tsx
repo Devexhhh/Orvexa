@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import ChatLayout from "@/components/ui/chat/chat-layout";
+import { Button } from "@/components/ui/button";
+import Loader from "@/components/ui/loader";
 import FullScreenMessage from "@/components/ui/full-screen-message";
 import { useAuthStore } from "@/store/auth.store";
 
@@ -20,18 +22,19 @@ export default function HomePage() {
         return (
             <FullScreenMessage>
                 <p>Orvexa can&apos;t reach its server. Check your connection, then try again.</p>
-                <button
-                    onClick={() => window.location.reload()}
-                    className="mt-4 rounded-lg bg-brand px-4 py-2 font-medium text-on-brand"
-                >
+                <Button className="mt-4" onClick={() => window.location.reload()}>
                     Try again
-                </button>
+                </Button>
             </FullScreenMessage>
         );
     }
 
     if (status !== "signed-in") {
-        return <FullScreenMessage>Loading your conversations…</FullScreenMessage>;
+        return (
+            <FullScreenMessage>
+                <Loader label="Loading your conversations" />
+            </FullScreenMessage>
+        );
     }
 
     return <ChatLayout />;

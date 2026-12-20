@@ -45,7 +45,7 @@ export default function MessageList({
                 return (
                     <li key={message.clientId ?? message.id}>
                         {isNewDay && (
-                            <div className="my-5 text-center text-sm text-muted">{day}</div>
+                            <div className="my-5 text-center text-sm text-muted-foreground">{day}</div>
                         )}
                         <MessageItem
                             room={room}

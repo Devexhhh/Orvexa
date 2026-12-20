@@ -7,6 +7,11 @@ interface AvatarProps {
     src?: string | null;
     online?: boolean;
     size?: number;
+
+    //
+    // Groups are squares, people are circles
+    //
+    group?: boolean;
 }
 
 //
@@ -18,7 +23,10 @@ export default function Avatar({
     src,
     online,
     size = 40,
+    group,
 }: AvatarProps) {
+    const shape = group ? "rounded-xl" : "rounded-full";
+
     return (
         <span
             className="relative inline-block shrink-0"
@@ -32,12 +40,12 @@ export default function Avatar({
                     height={size}
                     unoptimized
                     referrerPolicy="no-referrer"
-                    className="size-full rounded-full object-cover"
+                    className={`size-full object-cover ${shape}`}
                 />
             ) : (
                 <span
                     aria-hidden
-                    className="flex size-full items-center justify-center rounded-full font-semibold text-panel"
+                    className={`flex size-full items-center justify-center font-semibold text-white dark:text-background ${shape}`}
                     style={{ background: personColor(id), fontSize: size * 0.42 }}
                 >
                     {name.trim().charAt(0).toUpperCase()}
@@ -45,7 +53,7 @@ export default function Avatar({
             )}
 
             {online && (
-                <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-panel bg-online">
+                <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-background bg-online">
                     <span className="sr-only">Online</span>
                 </span>
             )}

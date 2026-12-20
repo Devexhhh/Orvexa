@@ -353,6 +353,31 @@ async function main() {
         pass("uploads are validated and foreign attachment links are rejected");
 
         //
+        // Saved messages and profile
+        //
+        const savedRoomOf = async (client: typeof A) =>
+            (await client.api("GET", "/api/rooms/conversations")).body.conversations.filter((c: any) => c.isSaved);
+        const [savedA, savedB] = [await savedRoomOf(A), await savedRoomOf(B)];
+        assert(savedA.length === 1 && savedB.length === 1, "everyone needs exactly one saved room");
+        assert(savedA[0].id !== savedB[0].id && savedA[0].members.length === 1, "saved rooms must be private");
+        assert((await B.api("GET", `/api/messages/${savedA[0].id}/messages`)).status === 403, "B can read A's saved messages");
+        A.send("SEND_MESSAGE", { roomId: savedA[0].id, type: "TEXT", content: "note to self", clientId: "s-1" });
+        const note = await A.waitFor("MESSAGE_RECEIVED", (d) => d.clientId === "s-1");
+        assert((await A.api("POST", `/api/rooms/${savedA[0].id}/add-member`, { userId: B.userId })).status === 400, "saved room accepted a member");
+        A.send("DELETE_MESSAGE", { roomId: savedA[0].id, messageId: note.id });
+        await A.waitFor("MESSAGE_DELETED", (d) => d.messageId === note.id);
+        pass("saved messages are private to each user");
+
+        const { username, avatar } = (await A.api("GET", "/api/auth/me")).body.user;
+        assert((await A.api("PATCH", "/api/users/me", { username: " " })).status === 400, "blank name accepted");
+        assert((await A.api("PATCH", "/api/users/me", { avatar: "https://evil.example/x.png" })).status === 400, "foreign avatar accepted");
+        assert((await A.api("PATCH", "/api/users/me", { username: "Renamed A" })).status === 200, "could not change name");
+        const renamed = await B.waitFor("USER_UPDATED", (d) => d.id === A.userId);
+        await A.api("PATCH", "/api/users/me", { username });
+        assert(renamed.username === "Renamed A" && renamed.avatar === avatar && !renamed.email, "B got the wrong profile");
+        pass("profile changes reach others live; invalid ones are rejected");
+
+        //
         // Group management
         //
         assert((await B.api("PATCH", `/api/rooms/${roomId}`, { name: "nope" })).status === 403, "member renamed room");

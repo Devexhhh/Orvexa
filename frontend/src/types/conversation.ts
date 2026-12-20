@@ -16,6 +16,11 @@ export interface Conversation {
     avatar?: string | null;
     isDirect: boolean;
     isGroup: boolean;
+
+    //
+    // The user's private "Saved messages" room
+    //
+    isSaved: boolean;
     unreadCount: number;
     updatedAt: string;
     lastMessage?: LastMessage | null;

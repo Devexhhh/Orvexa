@@ -14,6 +14,7 @@ import { useTypingStore } from "@/store/typing.store";
 import { Conversation } from "@/types/conversation";
 import { Message } from "@/types/message";
 import { SocketEvent } from "@/types/socket";
+import Loader from "../loader";
 import MessageInput from "./message-input";
 import MessageList from "./message-list";
 import RoomHeader from "./room-header";
@@ -150,35 +151,42 @@ export default function ChatWindow({ room }: { room: Conversation }) {
     );
 
     return (
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-sheet md:my-2 md:mr-2 md:rounded-2xl md:border">
             <RoomHeader room={room} />
 
             <div
                 ref={scrollRef}
                 onScroll={handleScroll}
                 // Scroll position is kept by the layout effect above
-                className="flex-1 overflow-y-auto px-4 py-2 [overflow-anchor:none]"
+                className="dotted min-h-0 flex-1 overflow-y-auto px-4 py-2 [overflow-anchor:none]"
             >
                 {hasMore && (
                     <button
                         onClick={loadMore}
                         disabled={loadingMore}
-                        className="mx-auto block rounded-lg px-3 py-1.5 text-sm font-medium text-brand"
+                        className="mx-auto block rounded-lg px-3 py-1.5 text-sm font-medium text-link"
                     >
                         {loadingMore ? "Loading…" : "Load earlier messages"}
                     </button>
                 )}
 
                 {messages.length === 0 && (
-                    <p className="py-16 text-center text-muted">
-                        {loaded ? "No messages yet. Write the first one." : "Loading messages…"}
-                    </p>
+                    <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
+                        {!loaded && <Loader label="Loading messages" />}
+                        {loaded && !room.isSaved && "No messages yet. Write the first one."}
+                        {loaded && room.isSaved && (
+                            <p className="max-w-xs">
+                                Keep notes, links and files here. To save a message from another
+                                chat, use its bookmark button.
+                            </p>
+                        )}
+                    </div>
                 )}
 
                 <MessageList room={room} messages={messages} onMediaLoad={keepAtBottom} />
             </div>
 
-            <p className="h-6 shrink-0 truncate px-5 text-sm text-muted" aria-live="polite">
+            <p className="h-5 shrink-0 truncate px-5 text-xs text-muted-foreground" aria-live="polite">
                 {typingNames.length > 0 &&
                     (typingNames.length > 3
                         ? "Several people are typing…"

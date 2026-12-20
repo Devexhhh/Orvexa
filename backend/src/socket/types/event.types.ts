@@ -40,6 +40,7 @@ export enum SocketEvent {
     USER_ONLINE = "USER_ONLINE",
     USER_OFFLINE = "USER_OFFLINE",
     ONLINE_USERS = "ONLINE_USERS",
+    USER_UPDATED = "USER_UPDATED",
 
     //
     // Notifications

@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
-import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
+import type { Theme } from "emoji-picker-react";
+import {
+    PaperclipIcon,
+    PaperPlaneRightIcon,
+    SmileyIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { apiErrorMessage } from "@/lib/api/client";
 import { personColor } from "@/lib/chat/person-color";
 import { messagePreview } from "@/lib/chat/preview";
@@ -12,6 +18,8 @@ import { sendSocketEvent } from "@/lib/socket/socketClient";
 import { MAX_FILE_SIZE, uploadFile } from "@/services/upload.service";
 import { useComposerStore } from "@/store/composer.store";
 import { SocketEvent } from "@/types/socket";
+import { Button } from "../button";
+import AttachmentDialog, { Attachment } from "../modals/attachment-dialog";
 
 //
 // Large, and only needed once someone opens it
@@ -26,7 +34,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
     const setDraft = useComposerStore((state) => state.setDraft);
     const setReplyingTo = useComposerStore((state) => state.setReplyingTo);
     const [emojiOpen, setEmojiOpen] = useState(false);
-    const [uploading, setUploading] = useState(false);
+    const [attachment, setAttachment] = useState<Attachment | null>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,8 +92,11 @@ export default function MessageInput({ roomId }: { roomId: string }) {
         inputRef.current?.focus();
     }
 
-    async function handleFile(file?: File) {
-        if (!file || uploading) {
+    //
+    // Picked or pasted: show it first, the user decides whether to send it
+    //
+    function handleFile(file?: File) {
+        if (!file) {
             return;
         }
 
@@ -94,45 +105,67 @@ export default function MessageInput({ roomId }: { roomId: string }) {
             return;
         }
 
-        setUploading(true);
+        setAttachment({ file, previewUrl: URL.createObjectURL(file) });
+    }
 
+    function closeAttachment() {
+        if (attachment) {
+            URL.revokeObjectURL(attachment.previewUrl);
+            setAttachment(null);
+        }
+    }
+
+    async function sendAttachment({ file }: Attachment, caption: string) {
         try {
             const { fileUrl, fileName, fileSize, mimeType } = await uploadFile(file);
 
             sendMessage({
                 roomId,
                 type: mimeType.startsWith("image/") ? "IMAGE" : "FILE",
-                content: fileName,
+                content: caption || fileName,
                 fileUrl,
                 fileName,
                 fileSize,
                 replyTo: replyingTo,
             });
             setReplyingTo(roomId, null);
+
+            return true;
         } catch (error) {
             toast.error(apiErrorMessage(error, `${file.name} could not be uploaded`));
-        } finally {
-            setUploading(false);
+
+            return false;
         }
     }
 
-    const iconButton = "rounded-lg p-2.5 text-muted hover:bg-ground disabled:opacity-50";
-
     return (
-        <div className="relative border-t border-line bg-panel p-3">
+        <div className="relative px-3 pb-3">
+            {attachment && (
+                <AttachmentDialog
+                    attachment={attachment}
+                    onSend={(caption) => sendAttachment(attachment, caption)}
+                    onClose={closeAttachment}
+                />
+            )}
+
             {emojiOpen && (
                 <div className="absolute bottom-full left-3 z-10 mb-2">
                     <EmojiPicker
                         onEmojiClick={({ emoji }) => handleChange(text + emoji)}
                         width={320}
                         height={380}
+                        theme={
+                            (document.documentElement.classList.contains("dark")
+                                ? "dark"
+                                : "light") as Theme
+                        }
                     />
                 </div>
             )}
 
             {replyingTo && (
                 <div
-                    className="mb-2 flex items-center gap-2 border-l-4 bg-ground px-3 py-1.5 text-sm"
+                    className="mb-2 flex items-center gap-2 rounded-lg border-l-3 bg-card px-3 py-1.5 text-xs"
                     style={{ borderColor: personColor(replyingTo.senderId) }}
                 >
                     <span className="min-w-0 flex-1 truncate">
@@ -148,31 +181,31 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                     <button
                         onClick={() => setReplyingTo(roomId, null)}
                         aria-label="Cancel reply"
-                        className="rounded p-1 text-muted"
+                        className="rounded p-1 text-muted-foreground"
                     >
-                        <X size={16} />
+                        <XIcon size={16} />
                     </button>
                 </div>
             )}
 
-            <div className="flex items-end gap-1">
-                <button
+            <div className="flex items-end gap-1 rounded-2xl border bg-card p-1.5 focus-within:border-link">
+                <Button
+                    variant="ghost"
+                    size="icon-lg"
                     onClick={() => setEmojiOpen((open) => !open)}
                     aria-label="Emoji"
                     aria-expanded={emojiOpen}
-                    className={iconButton}
                 >
-                    <Smile size={20} />
-                </button>
-
-                <button
+                    <SmileyIcon className="size-5" />
+                </Button>
+                <Button
+                    variant="ghost"
+                    size="icon-lg"
                     onClick={() => fileRef.current?.click()}
-                    disabled={uploading}
                     aria-label="Attach a file"
-                    className={iconButton}
                 >
-                    <Paperclip size={20} />
-                </button>
+                    <PaperclipIcon className="size-5" />
+                </Button>
                 <input
                     ref={fileRef}
                     type="file"
@@ -216,19 +249,19 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                     }}
                     rows={1}
                     maxLength={4000}
-                    placeholder={uploading ? "Uploading…" : "Write a message"}
+                    placeholder="Write a message"
                     aria-label="Message"
-                    className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none rounded-lg bg-ground px-3 py-2.5 placeholder:text-muted"
+                    className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
                 />
 
-                <button
+                <Button
+                    size="icon-lg"
                     onClick={handleSend}
                     disabled={!text.trim()}
                     aria-label="Send"
-                    className="rounded-lg bg-brand p-2.5 text-on-brand disabled:opacity-40"
                 >
-                    <SendHorizontal size={20} />
-                </button>
+                    <PaperPlaneRightIcon weight="fill" />
+                </Button>
             </div>
         </div>
     );

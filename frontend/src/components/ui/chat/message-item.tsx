@@ -3,19 +3,28 @@
 import { useState } from "react";
 import Image from "next/image";
 import toast from "react-hot-toast";
-import { FileText, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import {
+    ArrowBendUpLeftIcon,
+    BookmarkSimpleIcon,
+    FileTextIcon,
+    PencilSimpleIcon,
+    SmileyIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
 import { personColor } from "@/lib/chat/person-color";
 import { messagePreview } from "@/lib/chat/preview";
-import { retryMessage } from "@/lib/chat/send-message";
+import { retryMessage, sendMessage } from "@/lib/chat/send-message";
 import { sendSocketEvent } from "@/lib/socket/socketClient";
 import { formatTime } from "@/lib/utils/date";
+import { formatFileSize } from "@/lib/utils/file";
 import { useAuthStore } from "@/store/auth.store";
 import { useComposerStore } from "@/store/composer.store";
+import { useSavedRoomId } from "@/store/room.store";
 import { Conversation } from "@/types/conversation";
 import { Message } from "@/types/message";
 import { SocketEvent } from "@/types/socket";
 import Avatar from "../avatar";
-import Modal from "../modals/modal";
+import ConfirmDialog from "../modals/confirm-dialog";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 //
@@ -51,10 +60,19 @@ function TextWithLinks({ text }: { text: string }) {
     );
 }
 
-function formatFileSize(bytes: number) {
-    return bytes < 1024 * 1024
-        ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-        : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+//
+// A file sent without a caption has its own name as content
+//
+function Caption({ message }: { message: Message }) {
+    if (message.content === message.fileName) {
+        return null;
+    }
+
+    return (
+        <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+            <TextWithLinks text={message.content} />
+        </p>
+    );
 }
 
 function MessageBody({
@@ -70,40 +88,46 @@ function MessageBody({
 
     if (message.type === "IMAGE" && message.fileUrl) {
         return (
-            <a href={message.fileUrl} target="_blank" rel="noopener noreferrer">
-                <Image
-                    src={message.fileUrl}
-                    alt={message.fileName || "Photo"}
-                    width={320}
-                    height={240}
-                    unoptimized
-                    onLoad={onMediaLoad}
-                    className="my-1 h-auto max-h-80 w-auto max-w-full rounded-lg"
-                />
-            </a>
+            <>
+                <a href={message.fileUrl} target="_blank" rel="noopener noreferrer">
+                    <Image
+                        src={message.fileUrl}
+                        alt={message.fileName || "Photo"}
+                        width={320}
+                        height={240}
+                        unoptimized
+                        onLoad={onMediaLoad}
+                        className="my-1 h-auto max-h-80 w-auto max-w-full rounded-lg"
+                    />
+                </a>
+                <Caption message={message} />
+            </>
         );
     }
 
     if (message.type === "FILE" && message.fileUrl) {
         return (
-            <a
-                href={message.fileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="my-1 flex items-center gap-3"
-            >
-                <FileText size={28} className="shrink-0" />
-                <span className="min-w-0">
-                    <span className="block truncate font-medium underline">
-                        {message.fileName}
-                    </span>
-                    {!!message.fileSize && (
-                        <span className="text-sm opacity-75">
-                            {formatFileSize(message.fileSize)}
+            <>
+                <a
+                    href={message.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="my-1 flex items-center gap-3"
+                >
+                    <FileTextIcon size={30} weight="duotone" className="shrink-0" />
+                    <span className="min-w-0">
+                        <span className="block truncate font-medium underline">
+                            {message.fileName}
                         </span>
-                    )}
-                </span>
-            </a>
+                        {!!message.fileSize && (
+                            <span className="text-sm opacity-75">
+                                {formatFileSize(message.fileSize)}
+                            </span>
+                        )}
+                    </span>
+                </a>
+                <Caption message={message} />
+            </>
         );
     }
 
@@ -152,7 +176,7 @@ function EditForm({ message, onDone }: { message: Message; onDone: () => void })
                 aria-label="Edit message"
                 maxLength={4000}
                 autoFocus
-                className="field-sizing-content max-h-60 w-full resize-none rounded-lg bg-panel px-3 py-2 text-ink"
+                className="field-sizing-content max-h-60 w-full resize-none rounded-lg bg-card px-3 py-2 text-foreground"
             />
             <div className="mt-1 flex gap-4 text-sm font-medium">
                 <button onClick={save}>Save</button>
@@ -207,6 +231,7 @@ export default function MessageItem({
     const [picking, setPicking] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
+    const savedRoomId = useSavedRoomId();
     const { id: messageId, roomId } = message;
     const isOwn = message.senderId === currentUserId;
     const canAct = !message.isDeleted && !message.pending && !editing;
@@ -222,13 +247,25 @@ export default function MessageItem({
         sendOrWarn(SocketEvent.TOGGLE_REACTION, { roomId, messageId, emoji });
     }
 
+    function saveForLater() {
+        sendMessage({
+            roomId: savedRoomId!,
+            type: message.type,
+            content: message.content,
+            fileUrl: message.fileUrl,
+            fileName: message.fileName,
+            fileSize: message.fileSize,
+        });
+        toast.success("Added to Saved messages");
+    }
+
     function confirmDelete() {
         if (sendOrWarn(SocketEvent.DELETE_MESSAGE, { roomId, messageId })) {
             setConfirmingDelete(false);
         }
     }
 
-    const actionClass = "rounded-md p-1.5 text-muted hover:bg-panel hover:text-ink";
+    const actionClass = "rounded-md p-1.5 text-muted-foreground hover:bg-card hover:text-foreground";
 
     return (
         <div
@@ -251,7 +288,7 @@ export default function MessageItem({
                 className={`flex max-w-[80%] min-w-0 flex-col md:max-w-[65%] ${isOwn ? "items-end" : "items-start"}`}
             >
                 {startsBlock && (
-                    <div className="mb-1 flex items-baseline gap-2 text-sm">
+                    <div className="mb-1 flex items-baseline gap-2 text-xs">
                         {!isOwn && (
                             <span
                                 className="font-semibold"
@@ -260,7 +297,7 @@ export default function MessageItem({
                                 {message.sender.username}
                             </span>
                         )}
-                        <time dateTime={message.createdAt} className="text-xs text-muted">
+                        <time dateTime={message.createdAt} className="text-xs text-muted-foreground">
                             {formatTime(message.createdAt)}
                         </time>
                     </div>
@@ -268,11 +305,11 @@ export default function MessageItem({
 
                 <div
                     onClick={() => setTapped((value) => !value)}
-                    className={`max-w-full rounded-2xl px-3.5 py-2 ${isOwn ? "bg-brand text-on-brand" : "bg-panel"} ${message.pending ? "opacity-60" : ""}`}
+                    className={`max-w-full rounded-2xl px-3 py-1.5 text-sm ${isOwn ? "bg-primary text-primary-foreground" : "bg-card shadow-xs"} ${message.pending ? "opacity-60" : ""}`}
                 >
                     {message.replyTo && (
                         <div
-                            className="mb-1.5 rounded-lg border-l-4 bg-panel px-2.5 py-1.5 text-sm text-ink"
+                            className="mt-0.5 mb-1.5 rounded-lg border-l-3 bg-popover px-2.5 py-1 text-xs text-foreground"
                             style={{ borderColor: personColor(message.replyTo.sender.id) }}
                         >
                             <div
@@ -309,7 +346,7 @@ export default function MessageItem({
                                     onClick={() => react(emoji)}
                                     aria-pressed={mine}
                                     title={userIds.map(nameOf).join(", ")}
-                                    className={`rounded-full border bg-panel px-2 py-0.5 text-sm ${mine ? "border-brand font-semibold" : "border-line"}`}
+                                    className={`rounded-full border bg-card px-2 py-0.5 text-xs ${mine ? "border-link font-semibold" : "border-border"}`}
                                 >
                                     {emoji} {userIds.length}
                                 </button>
@@ -319,13 +356,13 @@ export default function MessageItem({
                 )}
 
                 {picking && (
-                    <div className="mt-1 flex rounded-full border border-line bg-panel px-1">
+                    <div className="mt-1 flex rounded-full border border-border bg-card px-1">
                         {QUICK_REACTIONS.map((emoji) => (
                             <button
                                 key={emoji}
                                 onClick={() => react(emoji)}
                                 aria-label={`React with ${emoji}`}
-                                className="rounded-full p-1.5 text-xl hover:bg-ground"
+                                className="rounded-full p-1.5 text-lg hover:bg-muted"
                             >
                                 {emoji}
                             </button>
@@ -336,13 +373,14 @@ export default function MessageItem({
                 {message.pending === "failed" ? (
                     <button
                         onClick={() => retryMessage(message)}
-                        className="mt-1 text-sm font-medium text-alert"
+                        className="mt-1 text-xs font-medium text-destructive-foreground"
                     >
                         Not sent. Send again
                     </button>
                 ) : (
-                    showStatus && (
-                        <div className="mt-1 text-xs text-muted">
+                    showStatus &&
+                    !room.isSaved && (
+                        <div className="mt-1 text-xs text-muted-foreground">
                             <StatusLine room={room} message={message} />
                         </div>
                     )
@@ -360,7 +398,7 @@ export default function MessageItem({
                         title="React"
                         className={actionClass}
                     >
-                        <SmilePlus size={16} />
+                        <SmileyIcon size={17} />
                     </button>
                     <button
                         onClick={() => setReplyingTo(roomId, message)}
@@ -368,8 +406,18 @@ export default function MessageItem({
                         title="Reply"
                         className={actionClass}
                     >
-                        <Reply size={16} />
+                        <ArrowBendUpLeftIcon size={17} />
                     </button>
+                    {savedRoomId && !room.isSaved && (
+                        <button
+                            onClick={saveForLater}
+                            aria-label="Save"
+                            title="Save"
+                            className={actionClass}
+                        >
+                            <BookmarkSimpleIcon size={17} />
+                        </button>
+                    )}
                     {isOwn && message.type === "TEXT" && (
                         <button
                             onClick={() => setEditing(true)}
@@ -377,7 +425,7 @@ export default function MessageItem({
                             title="Edit"
                             className={actionClass}
                         >
-                            <Pencil size={16} />
+                            <PencilSimpleIcon size={17} />
                         </button>
                     )}
                     {isOwn && (
@@ -387,22 +435,24 @@ export default function MessageItem({
                             title="Delete"
                             className={actionClass}
                         >
-                            <Trash2 size={16} />
+                            <TrashIcon size={17} />
                         </button>
                     )}
                 </div>
             )}
 
             {confirmingDelete && (
-                <Modal title="Delete message" onClose={() => setConfirmingDelete(false)}>
-                    <p>It will be removed for everyone in this conversation.</p>
-                    <button
-                        onClick={confirmDelete}
-                        className="mt-5 w-full rounded-lg bg-alert py-2.5 font-medium text-on-alert"
-                    >
-                        Delete message
-                    </button>
-                </Modal>
+                <ConfirmDialog
+                    title="Delete this message?"
+                    description={
+                        room.isSaved
+                            ? "It will be removed from your saved messages."
+                            : "It will be removed for everyone in this conversation."
+                    }
+                    confirmLabel="Delete"
+                    onConfirm={confirmDelete}
+                    onClose={() => setConfirmingDelete(false)}
+                />
             )}
         </div>
     );

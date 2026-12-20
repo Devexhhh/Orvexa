@@ -4,6 +4,7 @@ import { RoomRole } from "@database/generated";
 import { CreateRoomDTO } from "./room.types";
 import {
     createGroupRoom,
+    createSavedRoomIfMissing,
     renameRoom,
     findMembership,
     removeMember,
@@ -182,6 +183,16 @@ export async function createOrGetDirectRoomService(
         conversation: conversation!,
         targetConversation: targetConversation!,
     };
+}
+
+//
+// Everyone has a private room to keep messages for themselves.
+// Returns it only when it was just created.
+//
+export async function ensureSavedRoomService(userId: string) {
+    const roomId = await createSavedRoomIfMissing(userId);
+
+    return roomId ? getConversationForUser(roomId, userId) : null;
 }
 
 export async function getUserConversationsService(userId: string) {
