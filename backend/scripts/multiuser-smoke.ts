@@ -397,6 +397,12 @@ async function main() {
         assert((await prisma.message.count({ where: { savedFromId: keep.id } })) === 0, "unsaving left the copy");
         pass("a message is saved once, and tapping again removes it");
 
+        const search = async (client: typeof A, q: string) =>
+            await client.api("GET", `/api/messages/${roomId}/search?q=${encodeURIComponent(q)}`);
+        assert((await search(B, "KEEP TH")).body.matches.some((m: any) => m.id === keep.id), "search missed a message");
+        assert((await search(B, " ")).status === 400, "empty search accepted");
+        assert((await search(B, "no such words here")).body.matches.length === 0, "search found a message that is not there");
+
         B.send("HIDE_MESSAGE", { roomId, messageId: keep.id });
         await B.waitFor("ERROR", (d) => /Only deleted/.test(d.message));
         A.send("DELETE_MESSAGE", { roomId, messageId: keep.id });
@@ -407,6 +413,8 @@ async function main() {
             (await client.api("GET", `/api/messages/${roomId}/messages`)).body.messages.map((m: any) => m.id);
         assert(!(await idsFor(B)).includes(keep.id), "hidden message still listed for B");
         assert((await idsFor(A)).includes(keep.id), "hiding removed the message for A too");
+        assert(!(await search(A, "keep this")).body.matches.some((m: any) => m.id === keep.id), "search finds deleted messages");
+        pass("search finds text across the chat, ignoring case, but not deleted messages");
         pass("a deleted message can be removed for one person only");
 
         const { username, avatar } = (await A.api("GET", "/api/auth/me")).body.user;
@@ -431,6 +439,7 @@ async function main() {
         B.send("START_TYPING", { roomId });
         await B.waitFor("ERROR", (d) => /not a member/.test(d.message));
         assert((await B.api("GET", `/api/messages/${roomId}/messages`)).status === 403, "removed member can still read");
+        assert((await B.api("GET", `/api/messages/${roomId}/search?q=a`)).status === 403, "removed member can still search");
         pass("owner can rename and remove; a removed member loses access at once");
 
         await A.api("POST", `/api/rooms/${roomId}/add-member`, { userId: B.userId });

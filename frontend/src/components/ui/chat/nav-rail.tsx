@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
     BookmarkSimpleIcon,
     ChatsCircleIcon,
+    PaletteIcon,
     SignOutIcon,
     UserCircleIcon,
 } from "@phosphor-icons/react";
@@ -11,6 +12,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useActiveRoom, useRoomStore, useSavedRoomId } from "@/store/room.store";
 import { useSocketStore } from "@/store/socket.store";
 import { AnimatedThemeToggler } from "../animated-theme-toggler";
+import AccentSwatches from "../accent-swatches";
 import Avatar from "../avatar";
 import { DotmSquare3 } from "../dotm-square-3";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../menu";
@@ -68,6 +70,18 @@ export default function NavRail() {
             <NotificationBell />
 
             <span className="hidden flex-1 md:block" />
+
+            <Menu>
+                <MenuTrigger aria-label="Theme colour" title="Theme colour" className={railButtonClass}>
+                    <PaletteIcon />
+                </MenuTrigger>
+                <MenuPopup side="right" align="end" className="min-w-0">
+                    <div className="px-2 pt-1 pb-2">
+                        <div className="mb-2 text-xs font-medium text-muted-foreground">Theme colour</div>
+                        <AccentSwatches />
+                    </div>
+                </MenuPopup>
+            </Menu>
 
             <AnimatedThemeToggler className={railButtonClass} title="Switch theme" />
 

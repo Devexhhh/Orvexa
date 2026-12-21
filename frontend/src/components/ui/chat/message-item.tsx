@@ -52,7 +52,8 @@ function sendOrWarn(event: SocketEvent, data: object) {
 }
 
 function TextWithLinks({ text }: { text: string }) {
-    return text.split(URL_PATTERN).map((part, index) =>
+    // data-search-text: where search matches are highlighted
+    return <span data-search-text>{text.split(URL_PATTERN).map((part, index) =>
         index % 2 === 1 ? (
             <a
                 key={index}
@@ -66,7 +67,7 @@ function TextWithLinks({ text }: { text: string }) {
         ) : (
             part
         ),
-    );
+    )}</span>;
 }
 
 //
@@ -410,7 +411,7 @@ export default function MessageItem({
 
                 <div
                     onClick={() => setTapped((value) => !value)}
-                    className={`max-w-full rounded-2xl px-3 py-1.5 text-sm transition-shadow duration-200 hover:shadow-md ${isOwn ? "rounded-br-md bg-linear-to-br from-primary to-[color-mix(in_oklab,var(--primary),#660708_45%)] text-primary-foreground shadow-sm shadow-primary/25" : "rounded-bl-md bg-card/90 shadow-xs ring-1 ring-border/60"} ${message.pending ? "opacity-60" : ""}`}
+                    className={`max-w-full rounded-2xl px-3 py-1.5 text-sm transition-shadow duration-200 hover:shadow-md ${isOwn ? "rounded-br-md bg-linear-to-br from-primary to-[color-mix(in_oklab,var(--primary),var(--primary-deep)_45%)] text-primary-foreground shadow-sm shadow-primary/25" : "rounded-bl-md bg-card/90 shadow-xs ring-1 ring-border/60"} ${message.pending ? "opacity-60" : ""}`}
                 >
                     {message.replyTo && (
                         <div

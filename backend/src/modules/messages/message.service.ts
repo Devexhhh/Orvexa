@@ -9,6 +9,7 @@ import {
     findSavedOriginalIds,
     findSavedRoomId,
     getRoomMessages,
+    searchRoomMessages,
     hideMessageForUser,
     removeMessage,
     getUnreadCount,
@@ -232,4 +233,13 @@ export async function toggleReactionService(
     await getActiveMessage(messageId, roomId);
 
     return groupReactions(await toggleReaction(messageId, userId, emoji));
+}
+
+export async function searchRoomMessagesService(
+    roomId: string,
+    userId: string,
+    query: string,
+    limit: number,
+) {
+    return searchRoomMessages(roomId, userId, query, limit);
 }

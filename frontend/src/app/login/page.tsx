@@ -6,6 +6,8 @@ import { GoogleLogoIcon } from "@phosphor-icons/react";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { ShimmerButton } from "@/components/ui/shimmer-button";
 import Silk from "@/components/ui/silk";
+import AccentSwatches from "@/components/ui/accent-swatches";
+import { useAccent } from "@/lib/theme/accent";
 import { useAuthStore } from "@/store/auth.store";
 
 const SIGN_IN_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`;
@@ -13,6 +15,7 @@ const SIGN_IN_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`;
 export default function LoginPage() {
     const router = useRouter();
     const status = useAuthStore((state) => state.status);
+    const accent = useAccent();
 
     useEffect(() => {
         if (status === "signed-in") {
@@ -25,8 +28,8 @@ export default function LoginPage() {
             {/* Garnet satin that turns towards the cursor */}
             <div aria-hidden className="absolute inset-0">
                 <Silk
-                    color="#a4161a"
-                    sheenColor="#e5383b"
+                    color={accent.silk}
+                    sheenColor={accent.sheen}
                     speed={3}
                     scale={1.1}
                     sheen={0.6}
@@ -35,6 +38,11 @@ export default function LoginPage() {
                     dpr={1}
                 />
             </div>
+
+            <AccentSwatches
+                className="absolute top-5 right-5 z-10 rounded-full bg-[#0b090a]/55 p-1.5 backdrop-blur-md sm:top-8 sm:right-8"
+                ringClassName="ring-[#f5f3f4]"
+            />
 
             {/* Keeps the text readable over the brightest folds */}
             <div
@@ -53,7 +61,7 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => window.location.assign(SIGN_IN_URL)}
                     background="#0b090a"
-                    shimmerColor="#e5383b"
+                    shimmerColor={accent.sheen}
                     borderRadius="12px"
                     className="mt-8 gap-2.5 border-[#b1a7a6]/25 px-5 py-3 text-sm font-semibold"
                 >

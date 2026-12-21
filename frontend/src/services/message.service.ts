@@ -18,3 +18,20 @@ export async function getMessages(
         hasMore: response.data.hasMore,
     };
 }
+
+//
+// Ids of messages in a chat containing the text, newest first
+//
+export async function searchMessages(
+    roomId: string,
+    query: string,
+): Promise<{ matches: string[]; capped: boolean }> {
+    const response = await api.get(`/api/messages/${roomId}/search`, {
+        params: { q: query },
+    });
+
+    return {
+        matches: response.data.matches.map((match: { id: string }) => match.id),
+        capped: response.data.capped,
+    };
+}

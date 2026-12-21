@@ -10,7 +10,7 @@ function subscribe(onChange: () => void) {
     const theme = new MutationObserver(onChange);
 
     motion.addEventListener("change", onChange);
-    theme.observe(document.documentElement, { attributeFilter: ["class"] });
+    theme.observe(document.documentElement, { attributeFilter: ["class", "data-accent"] });
 
     return () => {
         motion.removeEventListener("change", onChange);

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { usePageVisible } from "@/hooks/usePageVisible";
 import { sendSocketEvent } from "@/lib/socket/socketClient";
 import { getMessages } from "@/services/message.service";
+import { useSearchStore } from "@/store/search.store";
 import { useAuthStore } from "@/store/auth.store";
 import { useMessageStore } from "@/store/message.store";
 import { useNotificationStore } from "@/store/notification.store";
@@ -19,6 +20,7 @@ import MessageInput from "./message-input";
 import MessageList from "./message-list";
 import RoomHeader from "./room-header";
 import ChatBackdrop from "./chat-backdrop";
+import ChatSearch, { CHAT_SEARCH_INPUT_ID } from "./chat-search";
 import { TypingBubble, typingLabel } from "./typing";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "@/lib/motion";
@@ -45,6 +47,11 @@ export default function ChatWindow({ room }: { room: Conversation }) {
     const [loaded, setLoaded] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const searchOpen = useSearchStore((state) => state.roomId === roomId);
+    const searchQuery = useSearchStore((state) => (state.roomId === roomId ? state.query.trim() : ""));
+    const activeMatch = useSearchStore((state) =>
+        state.roomId === roomId ? state.matches[state.index] : undefined,
+    );
     const headerRef = useRef<HTMLDivElement>(null);
     const footerRef = useRef<HTMLDivElement>(null);
     const [insets, setInsets] = useState({ top: 0, bottom: 0 });
@@ -152,6 +159,135 @@ export default function ChatWindow({ room }: { room: Conversation }) {
         }
     }, [typingUserIds.length]);
 
+    // Leaving the chat closes its search
+    useEffect(() => () => useSearchStore.getState().close(), [roomId]);
+
+    // Ctrl+F / Cmd+F searches this chat instead of the page
+    useEffect(() => {
+        function onKeyDown(event: KeyboardEvent) {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+                event.preventDefault();
+                useSearchStore.getState().open(roomId);
+
+                const input = document.getElementById(CHAT_SEARCH_INPUT_ID) as HTMLInputElement | null;
+
+                input?.focus();
+                input?.select();
+            }
+        }
+
+        window.addEventListener("keydown", onKeyDown);
+
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [roomId]);
+
+    //
+    // Go to the current match, loading older pages until it is on screen
+    //
+    useEffect(() => {
+        if (!activeMatch) {
+            return;
+        }
+
+        let cancelled = false;
+
+        async function reveal() {
+            for (let page = 0; page < 100; page++) {
+                const store = useMessageStore.getState();
+                const loaded = store.messages[roomId] ?? [];
+
+                if (loaded.some((message) => message.id === activeMatch)) {
+                    break;
+                }
+
+                if (!store.hasMore[roomId] || !loaded[0]) {
+                    return;
+                }
+
+                const older = await getMessages(roomId, loaded[0].id);
+
+                if (cancelled) {
+                    return;
+                }
+
+                store.prependMessages(roomId, older.messages, older.hasMore);
+                store.setSaved(older.savedIds, true);
+            }
+
+            // Wait for the newly loaded messages to be laid out
+            requestAnimationFrame(() =>
+                requestAnimationFrame(() => {
+                    const row = scrollRef.current?.querySelector<HTMLElement>(
+                        `[data-message-id="${activeMatch}"]`,
+                    );
+
+                    if (cancelled || !row) {
+                        return;
+                    }
+
+                    row.scrollIntoView({ block: "center", behavior: "smooth" });
+                    row.classList.remove("search-flash");
+                    void row.offsetWidth;
+                    row.classList.add("search-flash");
+                }),
+            );
+        }
+
+        reveal().catch(() => toast.error("That message could not be loaded", { id: "search" }));
+
+        return () => {
+            cancelled = true;
+        };
+    }, [activeMatch, roomId]);
+
+    //
+    // Highlight matches inside message text, without touching the DOM
+    // (CSS Custom Highlight API; browsers without it just skip this)
+    //
+    useEffect(() => {
+        if (typeof CSS === "undefined" || !("highlights" in CSS)) {
+            return;
+        }
+
+        CSS.highlights.delete("chat-search");
+        CSS.highlights.delete("chat-search-active");
+
+        const root = scrollRef.current;
+
+        if (!root || !searchQuery) {
+            return;
+        }
+
+        const needle = searchQuery.toLowerCase();
+        const all: Range[] = [];
+        const current: Range[] = [];
+
+        for (const block of root.querySelectorAll("[data-search-text]")) {
+            const isActive = block.closest("[data-message-id]")?.getAttribute("data-message-id") === activeMatch;
+            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const text = node.textContent?.toLowerCase() ?? "";
+
+                for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+                    const range = new Range();
+
+                    range.setStart(node, at);
+                    range.setEnd(node, at + needle.length);
+                    (isActive ? current : all).push(range);
+                }
+            }
+        }
+
+        CSS.highlights.set("chat-search", new Highlight(...all));
+        CSS.highlights.set("chat-search-active", new Highlight(...current));
+
+        return () => {
+            CSS.highlights.delete("chat-search");
+            CSS.highlights.delete("chat-search-active");
+        };
+    }, [searchQuery, activeMatch, messages]);
+
     function keepAtBottom() {
         if (atBottomRef.current && scrollRef.current) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -206,6 +342,9 @@ export default function ChatWindow({ room }: { room: Conversation }) {
                 className="absolute inset-x-0 top-0 z-10 bg-sheet/55 backdrop-blur-xl backdrop-saturate-150"
             >
                 <RoomHeader room={room} />
+                <AnimatePresence initial={false}>
+                    {searchOpen && <ChatSearch key="search" roomId={roomId} />}
+                </AnimatePresence>
             </div>
 
             <div

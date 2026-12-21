@@ -1,4 +1,5 @@
 import "./globals.css";
+import { applyAccentScript } from "@/lib/theme/accent-script";
 import type { Metadata, Viewport } from "next";
 import { Doto, Instrument_Sans } from "next/font/google";
 import { Toaster } from "react-hot-toast";
@@ -41,7 +42,7 @@ export const viewport: Viewport = {
     viewportFit: "cover",
     themeColor: [
         { media: "(prefers-color-scheme: dark)", color: "#0b090a" },
-        { media: "(prefers-color-scheme: light)", color: "#ece9ea" },
+        { media: "(prefers-color-scheme: light)", color: "#f1e7c6" },
     ],
 };
 
@@ -62,7 +63,7 @@ export default function RootLayout({
             suppressHydrationWarning
         >
             <head>
-                <script dangerouslySetInnerHTML={{ __html: applyTheme }} />
+                <script dangerouslySetInnerHTML={{ __html: applyTheme + applyAccentScript }} />
             </head>
             <body className="font-sans antialiased">
                 <MotionProvider>

@@ -12,23 +12,24 @@ html {
 
     /* Palette: black, carbon black, dark garnet, mahogany red, strawberry red,
        silver, dust grey, white smoke and white */
-    --background: #ece9ea;
-    --sheet: #fbfafa;
-    --foreground: #0b090a;
-    --card: #ffffff;
-    --popover: #ffffff;
-    --muted: #f5f3f4;
-    --muted-foreground: #6b6264;
-    --accent: #e7e2e3;
-    --border: #dcd7d8;
-    --input: #c9c3c4;
+    --background: #f1e7c6;
+    --sheet: #fff8dc;
+    --foreground: #17140d;
+    --card: #fbf1cf;
+    --popover: #fff8dc;
+    --muted: #f6ecc9;
+    --muted-foreground: #6b6150;
+    --accent: #ede1b9;
+    --border: #e2d5aa;
+    --input: #d3c497;
     --primary: #a4161a;
+    --primary-deep: #660708;
     --primary-foreground: #ffffff;
     --link: #a4161a;
     --destructive: #ba181b;
     --destructive-foreground: #a4161a;
     --online: #16875a;
-    --dots: rgb(11 9 10 / 8%);
+    --dots: rgb(60 48 16 / 10%);
     --grid: #a4161a;
     --glow: rgb(229 56 59 / 13%);
     --glow-2: rgb(164 22 26 / 8%);
@@ -58,6 +59,7 @@ html {
     --border: #2a2e32;
     --input: #3a3f44;
     --primary: #ba181b;
+    --primary-deep: #660708;
     --primary-foreground: #ffffff;
     /* Strawberry red, lifted a little so small text stays readable */
     --link: #f26467;
@@ -77,6 +79,152 @@ html {
     --person-text-1: #f26467;
     --person-text-2: #d3d3d3;
     --person-text-3: #b1a7a6;
+}
+
+/* Accent themes; red is the default above. Picked in the app, saved per device */
+
+html[data-accent="blue"] {
+    --primary: #3b00db;
+    --primary-foreground: #ffffff;
+    --primary-deep: #1f0075;
+    --link: #3b00db;
+    --grid: #3b00db;
+    --glow: rgb(59 0 219 / 12%);
+    --glow-2: rgb(31 0 117 / 7%);
+    --person-0: #1f0075;
+    --person-1: #3b00db;
+    --person-2: #5f3df0;
+    --person-3: #4a4658;
+    --person-text-0: #1f0075;
+    --person-text-1: #3b00db;
+    --person-text-2: #4b2bd6;
+    --person-text-3: #4a4658;
+}
+
+html.dark[data-accent="blue"] {
+    --primary: #3b00db;
+    --primary-foreground: #ffffff;
+    --primary-deep: #1f0075;
+    --link: #a58cff;
+    --grid: #6d4dff;
+    --glow: rgb(59 0 219 / 45%);
+    --glow-2: rgb(59 0 219 / 18%);
+    --person-0: #1f0075;
+    --person-1: #3b00db;
+    --person-2: #6d4dff;
+    --person-3: #2b2f33;
+    --person-text-0: #c9bbff;
+    --person-text-1: #a58cff;
+    --person-text-2: #d3d3d3;
+    --person-text-3: #b1a7a6;
+}
+
+html[data-accent="teal"] {
+    --primary: #008080;
+    --primary-foreground: #ffffff;
+    --primary-deep: #004d4d;
+    --link: #006b6b;
+    --grid: #008080;
+    --glow: rgb(0 128 128 / 12%);
+    --glow-2: rgb(0 77 77 / 7%);
+    --person-0: #004d4d;
+    --person-1: #008080;
+    --person-2: #1a9696;
+    --person-3: #4a4446;
+    --person-text-0: #004d4d;
+    --person-text-1: #006b6b;
+    --person-text-2: #00706f;
+    --person-text-3: #4a4446;
+}
+
+html.dark[data-accent="teal"] {
+    --primary: #008080;
+    --primary-foreground: #ffffff;
+    --primary-deep: #004d4d;
+    --link: #4fd1c5;
+    --grid: #2bb5b0;
+    --glow: rgb(0 128 128 / 40%);
+    --glow-2: rgb(0 128 128 / 16%);
+    --person-0: #004d4d;
+    --person-1: #008080;
+    --person-2: #1f9e9e;
+    --person-3: #2b2f33;
+    --person-text-0: #9fe7e0;
+    --person-text-1: #4fd1c5;
+    --person-text-2: #d3d3d3;
+    --person-text-3: #b1a7a6;
+}
+
+html[data-accent="violet"] {
+    --primary: #8000ff;
+    --primary-foreground: #ffffff;
+    --primary-deep: #4b0096;
+    --link: #7000e0;
+    --grid: #8000ff;
+    --glow: rgb(128 0 255 / 11%);
+    --glow-2: rgb(75 0 150 / 7%);
+    --person-0: #4b0096;
+    --person-1: #8000ff;
+    --person-2: #9d3dff;
+    --person-3: #4a4458;
+    --person-text-0: #4b0096;
+    --person-text-1: #7000e0;
+    --person-text-2: #7a1fd6;
+    --person-text-3: #4a4446;
+}
+
+html.dark[data-accent="violet"] {
+    --primary: #8000ff;
+    --primary-foreground: #ffffff;
+    --primary-deep: #4b0096;
+    --link: #c08cff;
+    --grid: #a15cff;
+    --glow: rgb(128 0 255 / 38%);
+    --glow-2: rgb(128 0 255 / 16%);
+    --person-0: #4b0096;
+    --person-1: #8000ff;
+    --person-2: #a15cff;
+    --person-3: #2b2f33;
+    --person-text-0: #dcc2ff;
+    --person-text-1: #c08cff;
+    --person-text-2: #d3d3d3;
+    --person-text-3: #b1a7a6;
+}
+
+html[data-accent="grey"] {
+    --primary: #3d3d3d;
+    --primary-foreground: #f5f5f5;
+    --primary-deep: #1a1a1a;
+    --link: #3d3d3d;
+    --grid: #6b6b6b;
+    --glow: rgb(60 60 60 / 8%);
+    --glow-2: rgb(0 0 0 / 5%);
+    --person-0: #1a1a1a;
+    --person-1: #3d3d3d;
+    --person-2: #5c5c5c;
+    --person-3: #6e6a60;
+    --person-text-0: #1a1a1a;
+    --person-text-1: #3d3d3d;
+    --person-text-2: #525252;
+    --person-text-3: #5f5b52;
+}
+
+html.dark[data-accent="grey"] {
+    --primary: #f5f5f5;
+    --primary-foreground: #161a1d;
+    --primary-deep: #a3a3a3;
+    --link: #f5f5f5;
+    --grid: #d4d4d4;
+    --glow: rgb(245 245 245 / 9%);
+    --glow-2: rgb(245 245 245 / 5%);
+    --person-0: #3d3d3d;
+    --person-1: #525252;
+    --person-2: #6b6b6b;
+    --person-3: #2b2f33;
+    --person-text-0: #f5f5f5;
+    --person-text-1: #d4d4d4;
+    --person-text-2: #b1a7a6;
+    --person-text-3: #a3a3a3;
 }
 
 @theme inline {
@@ -171,10 +319,7 @@ html {
 
     body {
         overflow: hidden;
-        background:
-            radial-gradient(70% 60% at 0% 0%, var(--glow), transparent 70%),
-            radial-gradient(60% 60% at 100% 100%, var(--glow-2), transparent 70%),
-            var(--background);
+        background: var(--background);
         color: var(--foreground);
         line-height: 1.45;
     }
@@ -214,6 +359,68 @@ html {
         transform: scale(2.4);
         opacity: 0;
     }
+}
+
+/* The accent glow slowly drifts, mostly down the left side */
+body::before {
+    content: "";
+    position: fixed;
+    inset: -25%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(32% 30% at 28% 26%, var(--glow), transparent 70%),
+        radial-gradient(26% 34% at 24% 72%, var(--glow-2), transparent 70%),
+        radial-gradient(30% 30% at 78% 82%, var(--glow-2), transparent 70%);
+    animation: glow-drift 22s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+@keyframes glow-drift {
+    0% {
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    }
+    35% {
+        transform: translate3d(5%, 9%, 0) rotate(7deg) scale(1.08);
+    }
+    70% {
+        transform: translate3d(-3%, 16%, 0) rotate(-5deg) scale(1.03);
+    }
+    100% {
+        transform: translate3d(4%, 4%, 0) rotate(4deg) scale(1.1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body::before {
+        animation: none;
+    }
+}
+
+/* Search in a chat */
+::highlight(chat-search) {
+    background-color: rgb(255 210 70 / 42%);
+    color: inherit;
+}
+
+::highlight(chat-search-active) {
+    background-color: #ffd23f;
+    color: #17140d;
+}
+
+@keyframes search-flash {
+    0%,
+    35% {
+        background-color: color-mix(in oklab, var(--link) 18%, transparent);
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+
+.search-flash {
+    border-radius: 0.75rem;
+    animation: search-flash 1.6s ease-out;
 }
 
 @utility dotted {

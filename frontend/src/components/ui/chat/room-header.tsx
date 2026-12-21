@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
     ArrowLeftIcon,
     BookmarkSimpleIcon,
+    MagnifyingGlassIcon,
     UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { formatLastSeen } from "@/lib/utils/date";
@@ -19,6 +20,7 @@ import { useNow } from "@/hooks/useNow";
 import { fade } from "@/lib/motion";
 import { presenceOf } from "@/store/presence.store";
 import { useTypingStore } from "@/store/typing.store";
+import { useSearchStore } from "@/store/search.store";
 import { TypingDots, typingLabel } from "./typing";
 
 const NO_USERS: string[] = [];
@@ -32,6 +34,7 @@ export default function RoomHeader({ room }: { room: Conversation }) {
     useNow();
     const openRoom = useRoomStore((state) => state.openRoom);
     const [infoOpen, setInfoOpen] = useState(false);
+    const searching = useSearchStore((state) => state.roomId === room.id);
 
     const other = room.isDirect
         ? room.members.find((member) => member.id !== currentUserId)
@@ -109,6 +112,24 @@ export default function RoomHeader({ room }: { room: Conversation }) {
                     </motion.p>
                 </AnimatePresence>
             </div>
+
+            <button
+                onClick={() => {
+                    const search = useSearchStore.getState();
+
+                    if (searching) {
+                        search.close();
+                    } else {
+                        search.open(room.id);
+                    }
+                }}
+                aria-label="Search in this chat"
+                aria-pressed={searching}
+                title="Search (Ctrl+F)"
+                className={`rounded-lg p-2 transition-colors hover:bg-muted ${searching ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+            >
+                <MagnifyingGlassIcon size={19} />
+            </button>
 
             {room.isGroup && (
                 <Button variant="outline" onClick={() => setInfoOpen(true)}>

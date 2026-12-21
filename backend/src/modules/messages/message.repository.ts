@@ -256,3 +256,21 @@ export async function hideMessageForUser(messageId: string, userId: string) {
         update: {},
     });
 }
+
+//
+// Text messages in a room containing the query, newest first. Skips
+// deleted messages and ones this user removed for themselves.
+//
+export async function searchRoomMessages(roomId: string, userId: string, query: string, limit: number) {
+    return prisma.message.findMany({
+        where: {
+            roomId,
+            isDeleted: false,
+            content: { contains: query, mode: "insensitive" },
+            hiddenBy: { none: { userId } },
+        },
+        select: { id: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit,
+    });
+}

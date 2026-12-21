@@ -68,7 +68,7 @@ export default function AttachmentDialog({
                             className="h-auto max-h-72 w-auto max-w-full rounded-lg"
                         />
                         {/* Draws the eye to what is about to be sent */}
-                        <BorderBeam size={90} duration={7} colorFrom="#e5383b" colorTo="#660708" />
+                        <BorderBeam size={90} duration={7} colorFrom="var(--link)" colorTo="var(--primary-deep)" />
                     </div>
                 )}
 
