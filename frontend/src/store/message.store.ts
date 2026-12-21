@@ -6,6 +6,9 @@ interface MessageState {
     messages: Record<string, Message[]>;
     hasMore: Record<string, boolean>;
 
+    // Messages (by id) the user keeps a copy of in Saved messages
+    saved: Record<string, boolean>;
+
     setMessages: (roomId: string, messages: Message[], hasMore: boolean) => void;
     prependMessages: (roomId: string, messages: Message[], hasMore: boolean) => void;
     addMessage: (message: Message) => void;
@@ -17,6 +20,8 @@ interface MessageState {
     markRoomRead: (roomId: string, userId: string) => void;
     failPending: (clientId?: string) => void;
     removeRoom: (roomId: string) => void;
+    setSaved: (messageIds: string[], saved: boolean) => void;
+    removeMessage: (roomId: string, messageId: string) => void;
     reset: () => void;
 }
 
@@ -58,6 +63,7 @@ export const useMessageStore = create<MessageState>((set) => {
 
     return {
         messages: {},
+        saved: {},
         hasMore: {},
 
         //
@@ -202,6 +208,26 @@ export const useMessageStore = create<MessageState>((set) => {
                 return { messages };
             }),
 
-        reset: () => set({ messages: {}, hasMore: {} }),
+        setSaved: (messageIds, saved) =>
+            set((state) => {
+                const next = { ...state.saved };
+
+                for (const id of messageIds) {
+                    if (saved) {
+                        next[id] = true;
+                    } else {
+                        delete next[id];
+                    }
+                }
+
+                return { saved: next };
+            }),
+
+        removeMessage: (roomId, messageId) =>
+            updateRoom(roomId, (messages) =>
+                messages.filter((message) => message.id !== messageId),
+            ),
+
+        reset: () => set({ messages: {}, hasMore: {}, saved: {} }),
     };
 });

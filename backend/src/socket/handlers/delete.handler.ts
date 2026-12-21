@@ -16,12 +16,22 @@ export async function handleDeleteMessage(
         return;
     }
 
-    const message = await deleteMessageService(messageId, roomId, ws.userId!);
+    const result = await deleteMessageService(messageId, roomId, ws.userId!);
+
+    if (result.removed) {
+        await broadcastMessage(roomId, SocketEvent.MESSAGE_REMOVED, {
+            roomId,
+            messageId,
+            savedFromId: result.savedFromId,
+        });
+
+        return;
+    }
 
     await broadcastMessage(roomId, SocketEvent.MESSAGE_DELETED, {
         roomId,
         messageId,
-        content: message.content,
-        deletedAt: message.deletedAt,
+        content: result.message.content,
+        deletedAt: result.message.deletedAt,
     });
 }

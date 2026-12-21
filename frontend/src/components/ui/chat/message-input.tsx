@@ -20,6 +20,8 @@ import { useComposerStore } from "@/store/composer.store";
 import { SocketEvent } from "@/types/socket";
 import { Button } from "../button";
 import AttachmentDialog, { Attachment } from "../modals/attachment-dialog";
+import { AnimatePresence, motion } from "motion/react";
+import { fade, spring } from "@/lib/motion";
 
 //
 // Large, and only needed once someone opens it
@@ -37,6 +39,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
     const [attachment, setAttachment] = useState<Attachment | null>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const [sends, setSends] = useState(0);
     const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const stopTyping = useCallback(() => {
@@ -83,6 +86,8 @@ export default function MessageInput({ roomId }: { roomId: string }) {
         if (!content) {
             return;
         }
+
+        setSends((count) => count + 1);
 
         sendMessage({ roomId, type: "TEXT", content, replyTo: replyingTo });
         setDraft(roomId, "");
@@ -139,7 +144,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
     }
 
     return (
-        <div className="relative px-3 pb-3">
+        <div className="relative px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3 sm:pb-3">
             {attachment && (
                 <AttachmentDialog
                     attachment={attachment}
@@ -148,8 +153,16 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                 />
             )}
 
+            <AnimatePresence>
             {emojiOpen && (
-                <div className="absolute bottom-full left-3 z-10 mb-2">
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.92, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 6, transition: fade }}
+                    transition={spring}
+                    style={{ transformOrigin: "0% 100%" }}
+                    className="absolute bottom-full left-3 z-10 mb-2"
+                >
                     <EmojiPicker
                         onEmojiClick={({ emoji }) => handleChange(text + emoji)}
                         width={320}
@@ -160,12 +173,19 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                                 : "light") as Theme
                         }
                     />
-                </div>
+                </motion.div>
             )}
+            </AnimatePresence>
 
+            <AnimatePresence>
             {replyingTo && (
-                <div
-                    className="mb-2 flex items-center gap-2 rounded-lg border-l-3 bg-card px-3 py-1.5 text-xs"
+                <motion.div
+                    key={replyingTo.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8, transition: fade }}
+                    transition={spring}
+                    className="mb-2 flex items-center gap-2 rounded-lg border-l-3 bg-card/70 px-3 py-1.5 text-xs backdrop-blur-xl"
                     style={{ borderColor: personColor(replyingTo.senderId) }}
                 >
                     <span className="min-w-0 flex-1 truncate">
@@ -185,10 +205,11 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                     >
                         <XIcon size={16} />
                     </button>
-                </div>
+                </motion.div>
             )}
+            </AnimatePresence>
 
-            <div className="flex items-end gap-1 rounded-2xl border bg-card p-1.5 focus-within:border-link">
+            <div className="flex items-end gap-1 rounded-2xl border bg-card/60 p-1.5 shadow-lg shadow-black/10 backdrop-blur-xl backdrop-saturate-150 transition-[border-color,box-shadow] duration-200 focus-within:border-link focus-within:shadow-primary/15">
                 <Button
                     variant="ghost"
                     size="icon-lg"
@@ -259,8 +280,17 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                     onClick={handleSend}
                     disabled={!text.trim()}
                     aria-label="Send"
+                    className="transition-[scale,box-shadow] active:scale-90"
                 >
-                    <PaperPlaneRightIcon weight="fill" />
+                    <motion.span
+                        key={sends}
+                        initial={sends ? { x: -14, opacity: 0 } : false}
+                        animate={{ x: 0, opacity: 1 }}
+                        transition={spring}
+                        className="flex"
+                    >
+                        <PaperPlaneRightIcon weight="fill" />
+                    </motion.span>
                 </Button>
             </div>
         </div>

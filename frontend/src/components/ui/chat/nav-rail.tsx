@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
     BookmarkSimpleIcon,
     ChatsCircleIcon,
+    PaletteIcon,
     SignOutIcon,
     UserCircleIcon,
 } from "@phosphor-icons/react";
@@ -11,6 +12,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useActiveRoom, useRoomStore, useSavedRoomId } from "@/store/room.store";
 import { useSocketStore } from "@/store/socket.store";
 import { AnimatedThemeToggler } from "../animated-theme-toggler";
+import AccentSwatches from "../accent-swatches";
 import Avatar from "../avatar";
 import { DotmSquare3 } from "../dotm-square-3";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../menu";
@@ -35,7 +37,7 @@ export default function NavRail() {
     return (
         <nav
             aria-label="Main"
-            className={`shrink-0 items-center justify-around gap-1.5 border-t p-2 md:flex md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 ${activeRoom ? "hidden" : "flex"}`}
+            className={`shrink-0 items-center justify-around gap-1.5 border-t bg-background/80 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:flex md:bg-transparent md:pb-3 md:backdrop-blur-none md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 ${activeRoom ? "hidden" : "flex"}`}
         >
             <span aria-hidden className="mb-3 hidden md:block">
                 <DotmSquare3
@@ -68,6 +70,18 @@ export default function NavRail() {
             <NotificationBell />
 
             <span className="hidden flex-1 md:block" />
+
+            <Menu>
+                <MenuTrigger aria-label="Theme colour" title="Theme colour" className={railButtonClass}>
+                    <PaletteIcon />
+                </MenuTrigger>
+                <MenuPopup side="right" align="end" className="min-w-0">
+                    <div className="px-2 pt-1 pb-2">
+                        <div className="mb-2 text-xs font-medium text-muted-foreground">Theme colour</div>
+                        <AccentSwatches />
+                    </div>
+                </MenuPopup>
+            </Menu>
 
             <AnimatedThemeToggler className={railButtonClass} title="Switch theme" />
 

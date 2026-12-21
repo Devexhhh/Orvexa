@@ -15,6 +15,7 @@ export interface PersistMessageDTO {
     fileName?: string;
     fileSize?: number;
     replyToId?: string;
+    savedFromId?: string;
 }
 
 //

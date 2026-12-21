@@ -1,5 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../tooltip";
+import { motion } from "motion/react";
+import { glide } from "@/lib/motion";
 
 interface RailButtonProps extends React.ComponentProps<"button"> {
     label: string;
@@ -8,7 +10,7 @@ interface RailButtonProps extends React.ComponentProps<"button"> {
 }
 
 export const railButtonClass =
-    "relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [&_svg]:size-5.5";
+    "relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,scale] duration-150 hover:bg-accent active:scale-90 hover:text-foreground [&_svg]:size-5.5";
 
 export default function RailButton({
     label,
@@ -28,13 +30,20 @@ export default function RailButton({
                         className={cn(
                             railButtonClass,
                             active &&
-                                "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                                "text-primary-foreground hover:bg-transparent hover:text-primary-foreground",
                         )}
                         {...props}
                     />
                 }
             >
-                {children}
+                {active && (
+                    <motion.span
+                        layoutId="rail-active"
+                        transition={glide}
+                        className="absolute inset-0 rounded-xl bg-primary"
+                    />
+                )}
+                <span className="relative flex">{children}</span>
                 {badge && (
                     <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive" />
                 )}

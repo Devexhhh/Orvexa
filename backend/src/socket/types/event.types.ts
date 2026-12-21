@@ -22,6 +22,10 @@ export enum SocketEvent {
     TOGGLE_REACTION = "TOGGLE_REACTION",
     MESSAGE_REACTIONS_UPDATED = "MESSAGE_REACTIONS_UPDATED",
     ROOM_MESSAGE_SEEN = "ROOM_MESSAGE_SEEN",
+    SAVE_MESSAGE = "SAVE_MESSAGE",
+    HIDE_MESSAGE = "HIDE_MESSAGE",
+    // Gone completely (from Saved messages, or hidden for this user)
+    MESSAGE_REMOVED = "MESSAGE_REMOVED",
     //
     // Typing
     //
@@ -40,6 +44,10 @@ export enum SocketEvent {
     USER_ONLINE = "USER_ONLINE",
     USER_OFFLINE = "USER_OFFLINE",
     ONLINE_USERS = "ONLINE_USERS",
+    // Client -> server: this tab is hidden/idle, or back in use
+    PRESENCE_STATUS = "PRESENCE_STATUS",
+    // Server -> clients: a user became away, or active again
+    USER_STATUS = "USER_STATUS",
     USER_UPDATED = "USER_UPDATED",
 
     //

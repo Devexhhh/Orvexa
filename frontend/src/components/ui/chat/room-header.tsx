@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
     ArrowLeftIcon,
     BookmarkSimpleIcon,
+    MagnifyingGlassIcon,
     UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { formatLastSeen } from "@/lib/utils/date";
@@ -14,24 +16,46 @@ import { Conversation } from "@/types/conversation";
 import Avatar from "../avatar";
 import { Button } from "../button";
 import GroupInfoModal from "../modals/group-info-modal";
+import { useNow } from "@/hooks/useNow";
+import { fade } from "@/lib/motion";
+import { presenceOf } from "@/store/presence.store";
+import { useTypingStore } from "@/store/typing.store";
+import { useSearchStore } from "@/store/search.store";
+import { TypingDots, typingLabel } from "./typing";
+
+const NO_USERS: string[] = [];
 
 export default function RoomHeader({ room }: { room: Conversation }) {
     const currentUserId = useAuthStore((state) => state.user?.id);
     const onlineUsers = usePresenceStore((state) => state.onlineUsers);
+    const typingIds = useTypingStore((state) => state.typingUsers[room.id] ?? NO_USERS);
+
+    // Re-render now and then so "last seen 5 min ago" stays true
+    useNow();
     const openRoom = useRoomStore((state) => state.openRoom);
     const [infoOpen, setInfoOpen] = useState(false);
+    const searching = useSearchStore((state) => state.roomId === room.id);
 
     const other = room.isDirect
         ? room.members.find((member) => member.id !== currentUserId)
         : undefined;
-    const otherOnline = !!other && onlineUsers.includes(other.id);
+    const otherStatus = usePresenceStore((state) => presenceOf(state, other?.id));
+    const otherOnline = otherStatus !== "offline";
+    const typists = typingIds
+        .map((id) => room.members.find((member) => member.id === id))
+        .filter((member) => !!member);
 
     let subtitle: string;
 
     if (room.isSaved) {
         subtitle = "Only you can see these";
     } else if (other) {
-        subtitle = otherOnline ? "Online" : formatLastSeen(other.lastSeen);
+        subtitle =
+            otherStatus === "online"
+                ? "Online"
+                : otherStatus === "away"
+                    ? "Away"
+                    : formatLastSeen(other.lastSeen);
     } else {
         const onlineCount = room.members.filter((member) =>
             onlineUsers.includes(member.id),
@@ -60,6 +84,7 @@ export default function RoomHeader({ room }: { room: Conversation }) {
                     name={room.name}
                     src={room.avatar}
                     online={otherOnline}
+                    away={otherStatus === "away"}
                     group={room.isGroup}
                     size={36}
                 />
@@ -67,8 +92,44 @@ export default function RoomHeader({ room }: { room: Conversation }) {
 
             <div className="min-w-0 flex-1">
                 <h2 className="truncate text-sm leading-tight font-semibold">{room.name}</h2>
-                <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+                <AnimatePresence mode="wait" initial={false}>
+                    <motion.p
+                        key={typists.length > 0 ? "typing" : subtitle}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={fade}
+                        className={`flex items-center gap-1.5 truncate text-xs ${typists.length > 0 ? "text-link" : otherStatus === "online" ? "text-online" : "text-muted-foreground"}`}
+                    >
+                        {typists.length > 0 ? (
+                            <>
+                                <TypingDots />
+                                {room.isGroup ? typingLabel(typists) : "typing"}
+                            </>
+                        ) : (
+                            subtitle
+                        )}
+                    </motion.p>
+                </AnimatePresence>
             </div>
+
+            <button
+                onClick={() => {
+                    const search = useSearchStore.getState();
+
+                    if (searching) {
+                        search.close();
+                    } else {
+                        search.open(room.id);
+                    }
+                }}
+                aria-label="Search in this chat"
+                aria-pressed={searching}
+                title="Search (Ctrl+F)"
+                className={`rounded-lg p-2 transition-colors hover:bg-muted ${searching ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+            >
+                <MagnifyingGlassIcon size={19} />
+            </button>
 
             {room.isGroup && (
                 <Button variant="outline" onClick={() => setInfoOpen(true)}>

@@ -11,6 +11,8 @@ import { AppNotification } from "@/types/notification";
 import { Button } from "../button";
 import Modal from "../modals/modal";
 import RailButton from "./rail-button";
+import { motion } from "motion/react";
+import { spring } from "@/lib/motion";
 
 export default function NotificationBell() {
     const notifications = useNotificationStore((state) => state.notifications);
@@ -68,11 +70,16 @@ export default function NotificationBell() {
                         </p>
                     ) : (
                         <ul className="-mx-2 max-h-96 overflow-y-auto">
-                            {notifications.map((item) => (
-                                <li key={item.id}>
+                            {notifications.map((item, index) => (
+                                <motion.li
+                                    key={item.id}
+                                    initial={{ opacity: 0, x: -8 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    transition={{ ...spring, delay: Math.min(index, 8) * 0.03 }}
+                                >
                                     <button
                                         onClick={() => handleSelect(item)}
-                                        className="flex w-full items-start gap-3 rounded-lg p-2 text-left hover:bg-muted"
+                                        className="flex w-full items-start gap-3 rounded-lg p-2 text-left transition-colors duration-150 hover:bg-muted"
                                     >
                                         <span
                                             className={`mt-2 size-2 shrink-0 rounded-full ${item.isRead ? "" : "bg-destructive"}`}
@@ -91,7 +98,7 @@ export default function NotificationBell() {
                                             {formatListTime(item.createdAt)}
                                         </span>
                                     </button>
-                                </li>
+                                </motion.li>
                             ))}
                         </ul>
                     )}

@@ -99,4 +99,4 @@ These two are read at build time, so redeploy after changing them.
 
 ## Interface components
 
-Dialogs, menus, buttons and tooltips come from [coss ui](https://coss.com/ui), loaders from [Dot Matrix](https://dotmatrix.zzzzshawn.cloud), the login background from [React Bits](https://reactbits.dev), the theme switch and entrance animation from [Magic UI](https://magicui.design), and icons from [Phosphor](https://phosphoricons.com). Their source is in `frontend/src/components/ui`; `components.json` lists the registries for adding more.
+Dialogs, menus, buttons and tooltips come from [coss ui](https://coss.com/ui), loaders from [Dot Matrix](https://dotmatrix.zzzzshawn.cloud), the sign-in background (Silk) from [React Bits](https://reactbits.dev), and the chat background, typing shimmer, photo-preview beam, sign-in button, theme switch and entrance animation from [Magic UI](https://magicui.design), and icons from [Phosphor](https://phosphoricons.com). Their source is in `frontend/src/components/ui`; `components.json` lists the registries for adding more.

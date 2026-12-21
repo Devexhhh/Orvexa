@@ -37,7 +37,10 @@ export function attachWebSocketHandlers(wss: WebSocketServer) {
             .then(() => presenceManager.getOnlineUsers())
             .then(async (userIds) => {
                 if (ws.readyState === ws.OPEN) {
-                    sendSocketEvent(ws, SocketEvent.ONLINE_USERS, { userIds });
+                    sendSocketEvent(ws, SocketEvent.ONLINE_USERS, {
+                        userIds,
+                        awayUserIds: await presenceManager.getAwayUsers(userIds),
+                    });
                 }
 
                 await broadcastPresence(SocketEvent.USER_ONLINE, userId);
@@ -128,12 +131,17 @@ export function attachWebSocketHandlers(wss: WebSocketServer) {
             ws.removeAllListeners();
 
             try {
-                await presenceManager.removeUser(userId);
+                await presenceManager.removeUser(userId, !ws.away);
 
                 //
-                // Other tabs/devices still connected (any instance)
+                // Other tabs/devices still connected (any instance). If none
+                // of them is in use, the user now shows as away.
                 //
                 if (await presenceManager.isOnline(userId)) {
+                    if (!ws.away && !(await presenceManager.isActive(userId))) {
+                        await broadcastPresence(SocketEvent.USER_STATUS, userId, { away: true });
+                    }
+
                     return;
                 }
 

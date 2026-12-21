@@ -333,6 +333,25 @@ function toConversation(
 
 export type Conversation = ReturnType<typeof toConversation>;
 
+//
+// The preview skips messages the user removed for themselves
+//
+function conversationIncludeFor(userId: string) {
+    return {
+        ...conversationRoomInclude,
+        messages: {
+            ...conversationRoomInclude.messages,
+            where: {
+                hiddenBy: {
+                    none: {
+                        userId,
+                    },
+                },
+            },
+        },
+    };
+}
+
 export async function getConversationForUser(
     roomId: string,
     userId: string,
@@ -341,7 +360,7 @@ export async function getConversationForUser(
         where: {
             id: roomId,
         },
-        include: conversationRoomInclude,
+        include: conversationIncludeFor(userId),
     });
 
     if (!room) {
@@ -361,7 +380,7 @@ export async function getUserConversations(userId: string) {
 
         include: {
             room: {
-                include: conversationRoomInclude,
+                include: conversationIncludeFor(userId),
             },
         },
     });

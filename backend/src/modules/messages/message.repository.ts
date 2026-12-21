@@ -38,12 +38,19 @@ export async function findMessage(messageId: string) {
 
 export async function getRoomMessages(
     roomId: string,
+    userId: string,
     limit: number,
     cursor?: string,
 ) {
     return prisma.message.findMany({
         where: {
             roomId,
+            // Messages this user removed for themselves
+            hiddenBy: {
+                none: {
+                    userId,
+                },
+            },
         },
         include: messageInclude,
         orderBy: [
@@ -166,5 +173,104 @@ export async function toggleReaction(
             emoji: true,
             userId: true,
         },
+    });
+}
+
+//
+// The copy of `messageId` kept in a Saved messages room, if any
+//
+export async function findSavedCopy(savedRoomId: string, messageId: string) {
+    return prisma.message.findUnique({
+        where: {
+            roomId_savedFromId: {
+                roomId: savedRoomId,
+                savedFromId: messageId,
+            },
+        },
+    });
+}
+
+//
+// Which of these messages have a copy in the Saved messages room
+//
+export async function findSavedOriginalIds(savedRoomId: string, messageIds: string[]) {
+    const copies = await prisma.message.findMany({
+        where: {
+            roomId: savedRoomId,
+            savedFromId: {
+                in: messageIds,
+            },
+        },
+        select: {
+            savedFromId: true,
+        },
+    });
+
+    return copies.map((copy) => copy.savedFromId!);
+}
+
+export async function findSavedRoomId(userId: string) {
+    const room = await prisma.room.findUnique({
+        where: {
+            savedForId: userId,
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    return room?.id ?? null;
+}
+
+//
+// Removes the row completely. Only for Saved messages, where nobody
+// else needs to see that something was there.
+//
+export async function removeMessage(messageId: string) {
+    await prisma.$transaction([
+        prisma.messageRead.deleteMany({
+            where: {
+                messageId,
+            },
+        }),
+        prisma.message.delete({
+            where: {
+                id: messageId,
+            },
+        }),
+    ]);
+}
+
+export async function hideMessageForUser(messageId: string, userId: string) {
+    await prisma.messageHidden.upsert({
+        where: {
+            messageId_userId: {
+                messageId,
+                userId,
+            },
+        },
+        create: {
+            messageId,
+            userId,
+        },
+        update: {},
+    });
+}
+
+//
+// Text messages in a room containing the query, newest first. Skips
+// deleted messages and ones this user removed for themselves.
+//
+export async function searchRoomMessages(roomId: string, userId: string, query: string, limit: number) {
+    return prisma.message.findMany({
+        where: {
+            roomId,
+            isDeleted: false,
+            content: { contains: query, mode: "insensitive" },
+            hiddenBy: { none: { userId } },
+        },
+        select: { id: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit,
     });
 }

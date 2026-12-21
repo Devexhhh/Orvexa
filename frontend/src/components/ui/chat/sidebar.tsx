@@ -11,7 +11,7 @@ import {
 import { messagePreview } from "@/lib/chat/preview";
 import { formatListTime } from "@/lib/utils/date";
 import { useAuthStore } from "@/store/auth.store";
-import { usePresenceStore } from "@/store/presence.store";
+import { useUserPresence } from "@/store/presence.store";
 import { useRoomStore } from "@/store/room.store";
 import { useSocketStore } from "@/store/socket.store";
 import { useTypingStore } from "@/store/typing.store";
@@ -22,6 +22,9 @@ import Loader from "../loader";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../menu";
 import CreateRoomModal from "../modals/create-room-modal";
 import NewChatModal from "../modals/new-chat-modal";
+import { motion } from "motion/react";
+import { glide, spring } from "@/lib/motion";
+import { TypingDots, typingLabel } from "./typing";
 
 const FILTERS = {
     All: () => true,
@@ -29,18 +32,21 @@ const FILTERS = {
     Groups: (room: Conversation) => room.isGroup,
 };
 
+const NO_USERS: string[] = [];
+
 function ConversationItem({ room }: { room: Conversation }) {
     const currentUserId = useAuthStore((state) => state.user?.id);
     const active = useRoomStore((state) => state.activeRoomId === room.id);
     const openRoom = useRoomStore((state) => state.openRoom);
-    const onlineUsers = usePresenceStore((state) => state.onlineUsers);
-    const typing = useTypingStore(
-        (state) => (state.typingUsers[room.id]?.length ?? 0) > 0,
-    );
+    const typingIds = useTypingStore((state) => state.typingUsers[room.id] ?? NO_USERS);
+    const typists = typingIds
+        .map((id) => room.members.find((member) => member.id === id))
+        .filter((member) => !!member);
 
     const other = room.isDirect
         ? room.members.find((member) => member.id !== currentUserId)
         : undefined;
+    const otherStatus = useUserPresence(other?.id);
 
     const last = room.lastMessage;
     let preview = room.isGroup ? "Say hello to the group" : "Say hello";
@@ -65,12 +71,21 @@ function ConversationItem({ room }: { room: Conversation }) {
     }
 
     return (
-        <li>
+        // Rows glide to their new place when a chat moves to the top
+        <motion.li layout="position" transition={glide}>
             <button
                 onClick={() => openRoom(room.id)}
                 aria-current={active}
-                className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${active ? "bg-card shadow-xs" : "hover:bg-accent"}`}
+                className={`relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-[background-color,scale] duration-150 active:scale-[0.98] [&>*:not([data-highlight])]:relative ${active ? "" : "hover:bg-accent"}`}
             >
+                {active && (
+                    <motion.span
+                        data-highlight
+                        layoutId="active-conversation"
+                        transition={glide}
+                        className="absolute inset-0 rounded-xl bg-card shadow-xs"
+                    />
+                )}
                 {room.isSaved ? (
                     <span className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                         <BookmarkSimpleIcon size={20} weight="fill" />
@@ -80,7 +95,8 @@ function ConversationItem({ room }: { room: Conversation }) {
                         id={other?.id ?? room.id}
                         name={room.name}
                         src={room.avatar}
-                        online={!!other && onlineUsers.includes(other.id)}
+                        online={otherStatus !== "offline"}
+                        away={otherStatus === "away"}
                         group={room.isGroup}
                     />
                 )}
@@ -97,18 +113,31 @@ function ConversationItem({ room }: { room: Conversation }) {
                         <span
                             className={`truncate text-[0.8125rem] ${room.unreadCount ? "font-medium" : "text-muted-foreground"}`}
                         >
-                            {typing ? "Typing…" : preview}
+                            {typists.length > 0 ? (
+                                <span className="inline-flex items-center gap-1.5 font-medium text-link">
+                                    <TypingDots />
+                                    {room.isGroup ? typingLabel(typists) : "typing"}
+                                </span>
+                            ) : (
+                                preview
+                            )}
                         </span>
                         {room.unreadCount > 0 && (
-                            <span className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs leading-5 font-semibold text-white">
+                            <motion.span
+                                key={room.unreadCount}
+                                initial={{ scale: 0.4 }}
+                                animate={{ scale: 1 }}
+                                transition={spring}
+                                className="min-w-5 shrink-0 rounded-full bg-destructive px-1.5 text-center text-xs leading-5 font-semibold text-white"
+                            >
                                 {room.unreadCount > 99 ? "99+" : room.unreadCount}
                                 <span className="sr-only"> unread</span>
-                            </span>
+                            </motion.span>
                         )}
                     </span>
                 </span>
             </button>
-        </li>
+        </motion.li>
     );
 }
 
@@ -142,7 +171,7 @@ export default function Sidebar() {
 
     return (
         <aside
-            className={`min-h-0 w-full flex-1 flex-col md:flex md:w-76 md:flex-none ${hasActiveRoom ? "hidden" : "flex"}`}
+            className={`min-h-0 w-full flex-1 flex-col md:flex md:w-68 md:flex-none lg:w-76 2xl:w-84 ${hasActiveRoom ? "hidden" : "flex"}`}
         >
             <header className="flex items-center justify-between px-4 pt-4 md:px-3">
                 <div>
@@ -184,7 +213,7 @@ export default function Sidebar() {
                         type="search"
                         placeholder="Search"
                         aria-label="Search conversations"
-                        className="w-full rounded-xl bg-accent py-2 pr-3 pl-9 text-sm placeholder:text-muted-foreground"
+                        className="w-full rounded-xl bg-accent py-2 pr-3 pl-9 text-sm ring-link/40 transition-shadow duration-200 placeholder:text-muted-foreground focus:ring-2 focus:outline-none"
                     />
                 </div>
 
@@ -194,9 +223,16 @@ export default function Sidebar() {
                             key={name}
                             onClick={() => setFilter(name)}
                             aria-pressed={filter === name}
-                            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === name ? "bg-foreground text-background" : "text-muted-foreground hover:bg-accent"}`}
+                            className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors duration-200 ${filter === name ? "text-background" : "text-muted-foreground hover:bg-accent"}`}
                         >
-                            {name}
+                            {filter === name && (
+                                <motion.span
+                                    layoutId="conversation-filter"
+                                    transition={glide}
+                                    className="absolute inset-0 rounded-full bg-foreground"
+                                />
+                            )}
+                            <span className="relative">{name}</span>
                         </button>
                     ))}
                 </div>

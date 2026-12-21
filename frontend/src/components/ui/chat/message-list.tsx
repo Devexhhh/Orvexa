@@ -43,7 +43,7 @@ export default function MessageList({
                     GROUPING_WINDOW_MS;
 
                 return (
-                    <li key={message.clientId ?? message.id}>
+                    <li key={message.clientId ?? message.id} data-message-id={message.id}>
                         {isNewDay && (
                             <div className="my-5 text-center text-sm text-muted-foreground">{day}</div>
                         )}

@@ -22,3 +22,10 @@ export const toggleReactionSchema = z.object({
     ...messageRef,
     emoji: z.string().max(32).regex(SINGLE_EMOJI),
 });
+
+export const saveMessageSchema = z.object({
+    ...messageRef,
+    saved: z.boolean(),
+});
+
+export const hideMessageSchema = z.object(messageRef);

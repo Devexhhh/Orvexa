@@ -9,7 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Third-party source added through component registries
     "src/lib/dotmatrix-*",
-    "src/components/ui/{animated-theme-toggler,blur-fade,dot-field,dotm-square-3}.tsx",
+    "src/components/ui/{animated-theme-toggler,animated-shiny-text,blur-fade,border-beam,flickering-grid,dotm-square-3,ripple,shimmer-button,silk}.tsx",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
