@@ -1,34 +1,35 @@
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-const tempPath = "src/storage/uploads/temp";
+import { randomUUID } from "crypto";
+import { AppError } from "@shared/errors/AppError";
+import { allowedMimeTypes, MAX_FILE_SIZE } from "@modules/uploads/fileValidator";
 
-//
-// Ensure temp folder exists
-//
-fs.mkdirSync(tempPath, {
+export const uploadsDir = path.join(process.cwd(), "uploads");
+
+fs.mkdirSync(uploadsDir, {
     recursive: true,
 });
 
 const storage = multer.diskStorage({
-    destination(req, file, cb) {
-        cb(null, tempPath);
-    },
+    destination: uploadsDir,
 
-    filename(req, file, cb) {
-        const uniqueSuffix = `${Date.now()}-${Math.random()}`;
-        const extension = path.extname(file.originalname);
-
-        cb(
-            null,
-            `${uniqueSuffix}${extension}`,
-        );
+    filename(_req, file, cb) {
+        cb(null, `${randomUUID()}${allowedMimeTypes[file.mimetype]}`);
     },
 });
 
 export const upload = multer({
     storage,
     limits: {
-        fileSize: 10 * 1024 * 1024,
+        fileSize: MAX_FILE_SIZE,
+        files: 1,
+    },
+    fileFilter(_req, file, cb) {
+        if (allowedMimeTypes[file.mimetype]) {
+            cb(null, true);
+        } else {
+            cb(new AppError("This file type is not supported", 415));
+        }
     },
 });

@@ -1,10 +1,14 @@
 import { AppError } from "@shared/errors/AppError";
 import { prisma } from "@database/prisma";
+import { RoomRole } from "@database/generated";
 import { CreateRoomDTO } from "./room.types";
 import {
-    createRoom,
+    createGroupRoom,
+    createSavedRoomIfMissing,
+    renameRoom,
+    findMembership,
+    removeMember,
     addUserToRoom,
-    getUserRooms,
     getUserRoomIds,
     isRoomMember,
     findRoomById,
@@ -14,20 +18,75 @@ import {
     getConversationForUser,
 } from "./room.repository";
 
+//
+// Load a group and the caller's membership in it
+//
+async function requireGroupMember(roomId: string, userId: string) {
+    const room = await findRoomById(roomId);
+
+    if (!room) {
+        throw new AppError("Room not found", 404);
+    }
+
+    if (!room.isGroup) {
+        throw new AppError("This is only possible in group rooms", 400);
+    }
+
+    const membership = await findMembership(roomId, userId);
+
+    if (!membership) {
+        throw new AppError("You are not a member of this room", 403);
+    }
+
+    return { room, membership };
+}
+
 export async function createRoomService(
     data: CreateRoomDTO,
     creatorId: string,
 ) {
-    const room = await createRoom(data);
-    await addUserToRoom(
-        room.id,
-        creatorId,
-    );
-    return getConversationForUser(room.id, creatorId);
+    const room = await createGroupRoom(data, creatorId);
+
+    return (await getConversationForUser(room.id, creatorId))!;
 }
 
-export async function joinRoomService(roomId: string, userId: string) {
-    return addUserToRoom(roomId, userId);
+export async function renameRoomService(
+    roomId: string,
+    requesterId: string,
+    name: string,
+) {
+    const { membership } = await requireGroupMember(roomId, requesterId);
+
+    if (membership.role !== RoomRole.OWNER) {
+        throw new AppError("Only the owner can rename this room", 403);
+    }
+
+    return renameRoom(roomId, name);
+}
+
+//
+// Members can leave; only the owner can remove someone else
+//
+export async function removeMemberService(
+    roomId: string,
+    requesterId: string,
+    targetUserId: string,
+) {
+    const { membership } = await requireGroupMember(roomId, requesterId);
+
+    if (targetUserId !== requesterId) {
+        if (membership.role !== RoomRole.OWNER) {
+            throw new AppError("Only the owner can remove members", 403);
+        }
+
+        if (!(await isRoomMember(roomId, targetUserId))) {
+            throw new AppError("User is not a member of this room", 404);
+        }
+    }
+
+    return {
+        newOwnerId: await removeMember(roomId, targetUserId),
+    };
 }
 
 //
@@ -40,19 +99,7 @@ export async function addMemberService(
     requesterId: string,
     targetUserId: string,
 ) {
-    const room = await findRoomById(roomId);
-
-    if (!room) {
-        throw new AppError("Room not found", 404);
-    }
-
-    if (room.isDirect || !room.isGroup) {
-        throw new AppError("Members can only be added to group rooms", 400);
-    }
-
-    if (!(await isRoomMember(roomId, requesterId))) {
-        throw new AppError("You are not a member of this room", 403);
-    }
+    const { room } = await requireGroupMember(roomId, requesterId);
 
     const targetUser = await prisma.user.findUnique({
         where: {
@@ -79,14 +126,11 @@ export async function addMemberService(
     const conversation = await getConversationForUser(roomId, targetUserId);
 
     return {
+        room,
         membership,
-        member: targetUser,
+        member: { ...targetUser, role: membership.role },
         conversation: conversation!,
     };
-}
-
-export async function getUserRoomsService(userId: string) {
-    return getUserRooms(userId);
 }
 
 export async function getUserRoomIdsService(userId: string) {
@@ -139,6 +183,16 @@ export async function createOrGetDirectRoomService(
         conversation: conversation!,
         targetConversation: targetConversation!,
     };
+}
+
+//
+// Everyone has a private room to keep messages for themselves.
+// Returns it only when it was just created.
+//
+export async function ensureSavedRoomService(userId: string) {
+    const roomId = await createSavedRoomIfMissing(userId);
+
+    return roomId ? getConversationForUser(roomId, userId) : null;
 }
 
 export async function getUserConversationsService(userId: string) {

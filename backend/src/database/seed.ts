@@ -26,6 +26,10 @@ const TEST_USERS = [
 ];
 
 async function main() {
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("Test users must not be created in production");
+    }
+
     for (const user of TEST_USERS) {
         const saved = await prisma.user.upsert({
             where: { googleId: user.googleId },

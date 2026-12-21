@@ -1,42 +1,34 @@
 "use client";
+
 import { useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
+import Loader from "@/components/ui/loader";
+import FullScreenMessage from "@/components/ui/full-screen-message";
 import { useAuthStore } from "@/store/auth.store";
 
 export default function AuthCallbackPage() {
     const router = useRouter();
-    const params = useSearchParams();
-    const { setToken, setUser } = useAuthStore();
 
     useEffect(() => {
-        async function login() {
-            const token = params.get("token");
-            if (!token) {
-                router.push("/login");
-                return;
-            }
-            localStorage.setItem("token", token);
-            setToken(token);
-            const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    cache: "no-store",
-                },
-            );
-            const data = await response.json();
-            setUser(data.user);
-            router.push("/");
+        const token = new URLSearchParams(window.location.search).get("token");
+
+        if (!token) {
+            router.replace("/login");
+            return;
         }
 
-        login();
-    }, []);
+        //
+        // replace(), so the token does not stay in the browser history
+        //
+        useAuthStore
+            .getState()
+            .signIn(token)
+            .then(() => router.replace("/"));
+    }, [router]);
 
     return (
-        <div className="flex h-screen items-center justify-center">
-            Logging you in...
-        </div>
+        <FullScreenMessage>
+            <Loader label="Signing you in" />
+        </FullScreenMessage>
     );
 }

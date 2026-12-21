@@ -3,11 +3,11 @@ export enum SocketEvent {
     // Room
     //
     JOIN_ROOM = "JOIN_ROOM",
-    LEAVE_ROOM = "LEAVE_ROOM",
-    USER_JOINED = "USER_JOINED",
-    USER_LEFT = "USER_LEFT",
     ROOM_ADDED = "ROOM_ADDED",
     ROOM_MEMBER_ADDED = "ROOM_MEMBER_ADDED",
+    ROOM_MEMBER_REMOVED = "ROOM_MEMBER_REMOVED",
+    ROOM_UPDATED = "ROOM_UPDATED",
+    ROOM_REMOVED = "ROOM_REMOVED",
 
     //
     // Messages
@@ -15,13 +15,12 @@ export enum SocketEvent {
     SEND_MESSAGE = "SEND_MESSAGE",
     MESSAGE_RECEIVED = "MESSAGE_RECEIVED",
     MESSAGE_DELIVERED = "MESSAGE_DELIVERED",
-    MESSAGE_READ = "MESSAGE_READ",
-    MARK_AS_READ = "MARK_AS_READ",
     EDIT_MESSAGE = "EDIT_MESSAGE",
     DELETE_MESSAGE = "DELETE_MESSAGE",
     MESSAGE_EDITED = "MESSAGE_EDITED",
     MESSAGE_DELETED = "MESSAGE_DELETED",
-    MESSAGE_SEEN = "MESSAGE_SEEN",
+    TOGGLE_REACTION = "TOGGLE_REACTION",
+    MESSAGE_REACTIONS_UPDATED = "MESSAGE_REACTIONS_UPDATED",
     ROOM_MESSAGE_SEEN = "ROOM_MESSAGE_SEEN",
     //
     // Typing
@@ -34,8 +33,6 @@ export enum SocketEvent {
     //
     // Connection
     //
-    PING = "PING",
-    PONG = "PONG",
     ERROR = "ERROR",
     //
     // Presence
@@ -43,6 +40,7 @@ export enum SocketEvent {
     USER_ONLINE = "USER_ONLINE",
     USER_OFFLINE = "USER_OFFLINE",
     ONLINE_USERS = "ONLINE_USERS",
+    USER_UPDATED = "USER_UPDATED",
 
     //
     // Notifications

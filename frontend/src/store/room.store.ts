@@ -1,44 +1,40 @@
 import { create } from "zustand";
-import { Conversation, ConversationMember } from "@/types/conversation";
+import { PublicProfile } from "@/services/user.service";
+import {
+    Conversation,
+    ConversationMember,
+    LastMessage,
+} from "@/types/conversation";
+
+const ACTIVE_ROOM_KEY = "activeRoomId";
 
 interface RoomState {
     rooms: Conversation[];
-    activeRoom: Conversation | null;
+    loaded: boolean;
+    activeRoomId: string | null;
+
     setRooms: (rooms: Conversation[]) => void;
     upsertRoom: (room: Conversation) => void;
-    setActiveRoom: (room: Conversation) => void;
-    addRoomMember: (roomId: string, member: ConversationMember) => void;
-    setMemberLastSeen: (userId: string, lastSeen: string) => void;
-    updateRoomLastMessage: (
+    removeRoom: (roomId: string) => void;
+    openRoom: (roomId: string | null) => void;
+    renameRoom: (roomId: string, name: string) => void;
+    addMember: (roomId: string, member: ConversationMember) => void;
+    removeMember: (
         roomId: string,
-        message: {
-            content: string;
-            createdAt: string;
-        },
+        userId: string,
+        newOwnerId?: string | null,
+    ) => void;
+    updateProfile: (profile: PublicProfile, currentUserId?: string) => void;
+    setMemberLastSeen: (userId: string, lastSeen: string) => void;
+    setLastMessage: (roomId: string, message: LastMessage) => void;
+    patchLastMessage: (
+        roomId: string,
+        messageId: string,
+        patch: Partial<LastMessage>,
     ) => void;
     incrementUnread: (roomId: string) => void;
-
     clearUnread: (roomId: string) => void;
-}
-
-//
-// The API sometimes returns `roomId` and sometimes `id`;
-// always key rooms by `id` in the store.
-//
-export function normalizeRoom(room: Partial<Conversation> & { id?: string }) {
-    const id = (room.id || room.roomId)!;
-
-    return {
-        ...room,
-        id,
-        roomId: id,
-        unreadCount: room.unreadCount ?? 0,
-        updatedAt:
-            room.updatedAt ||
-            (room as { createdAt?: string }).createdAt ||
-            new Date().toISOString(),
-        members: room.members ?? [],
-    } as Conversation;
+    reset: () => void;
 }
 
 function sortRooms(rooms: Conversation[]) {
@@ -47,110 +43,172 @@ function sortRooms(rooms: Conversation[]) {
     );
 }
 
-//
-// Apply `update` to the matching room in the list and,
-// if it is open, to the active room as well
-//
-function updateRoom(
-    state: RoomState,
-    roomId: string,
-    update: (room: Conversation) => Conversation,
-) {
+export const useRoomStore = create<RoomState>((set) => {
+    const updateRoom = (
+        roomId: string,
+        update: (room: Conversation) => Conversation,
+    ) =>
+        set((state) => ({
+            rooms: state.rooms.map((room) =>
+                room.id === roomId ? update(room) : room,
+            ),
+        }));
+
     return {
-        rooms: state.rooms.map((room) => (room.id === roomId ? update(room) : room)),
-        activeRoom:
-            state.activeRoom?.id === roomId
-                ? update(state.activeRoom)
-                : state.activeRoom,
-    };
-}
+        rooms: [],
+        loaded: false,
+        activeRoomId: null,
 
-export const useRoomStore = create<RoomState>((set) => ({
-    rooms: [],
-    activeRoom: null,
-    setRooms: (rooms) =>
-        set({
-            rooms: sortRooms(rooms.map(normalizeRoom)),
-        }),
-    upsertRoom: (incoming) =>
-        set((state) => {
-            const room = normalizeRoom(incoming);
-            const exists = state.rooms.some((existing) => existing.id === room.id);
+        //
+        // The first load reopens the conversation that was open
+        // before a page refresh
+        //
+        setRooms: (rooms) =>
+            set((state) => {
+                const wanted = state.loaded
+                    ? state.activeRoomId
+                    : (state.activeRoomId ?? sessionStorage.getItem(ACTIVE_ROOM_KEY));
 
-            return {
-                rooms: sortRooms(
-                    exists
-                        ? state.rooms.map((existing) =>
-                            existing.id === room.id ? { ...existing, ...room } : existing,
-                        )
-                        : [...state.rooms, room],
-                ),
-            };
-        }),
-    setActiveRoom: (room) =>
-        set({
-            activeRoom: normalizeRoom(room),
-        }),
-    addRoomMember: (roomId, member) =>
-        set((state) =>
-            updateRoom(state, roomId, (room) =>
+                return {
+                    rooms: sortRooms(rooms),
+                    loaded: true,
+                    activeRoomId: rooms.some((room) => room.id === wanted)
+                        ? wanted
+                        : null,
+                };
+            }),
+
+        upsertRoom: (room) =>
+            set((state) => ({
+                rooms: sortRooms([
+                    ...state.rooms.filter((existing) => existing.id !== room.id),
+                    room,
+                ]),
+            })),
+
+        removeRoom: (roomId) =>
+            set((state) => ({
+                rooms: state.rooms.filter((room) => room.id !== roomId),
+                activeRoomId:
+                    state.activeRoomId === roomId ? null : state.activeRoomId,
+            })),
+
+        openRoom: (roomId) => {
+            if (roomId) {
+                sessionStorage.setItem(ACTIVE_ROOM_KEY, roomId);
+            } else {
+                sessionStorage.removeItem(ACTIVE_ROOM_KEY);
+            }
+
+            set({ activeRoomId: roomId });
+        },
+
+        renameRoom: (roomId, name) =>
+            updateRoom(roomId, (room) => ({ ...room, name })),
+
+        addMember: (roomId, member) =>
+            updateRoom(roomId, (room) =>
                 room.members.some((existing) => existing.id === member.id)
                     ? room
                     : { ...room, members: [...room.members, member] },
             ),
-        ),
-    setMemberLastSeen: (userId, lastSeen) =>
-        set((state) => {
-            const update = (room: Conversation) =>
-                room.members.some((member) => member.id === userId)
-                    ? {
-                        ...room,
-                        members: room.members.map((member) =>
-                            member.id === userId ? { ...member, lastSeen } : member,
-                        ),
-                    }
-                    : room;
 
-            return {
-                rooms: state.rooms.map(update),
-                activeRoom: state.activeRoom ? update(state.activeRoom) : null,
-            };
-        }),
-    updateRoomLastMessage: (roomId, message) =>
-        set((state) => ({
-            rooms: sortRooms(
-                state.rooms.map((room) =>
-                    room.id === roomId
+        removeMember: (roomId, userId, newOwnerId) =>
+            updateRoom(roomId, (room) => ({
+                ...room,
+                members: room.members
+                    .filter((member) => member.id !== userId)
+                    .map((member) =>
+                        member.id === newOwnerId
+                            ? { ...member, role: "OWNER" as const }
+                            : member,
+                    ),
+            })),
+
+        //
+        // Someone changed their name or photo. A direct chat
+        // is named after the other person, so it changes too.
+        //
+        updateProfile: (profile, currentUserId) =>
+            set((state) => ({
+                rooms: state.rooms.map((room) => {
+                    if (!room.members.some((member) => member.id === profile.id)) {
+                        return room;
+                    }
+
+                    const isOtherPerson =
+                        room.isDirect && profile.id !== currentUserId;
+
+                    return {
+                        ...room,
+                        name: isOtherPerson ? profile.username : room.name,
+                        avatar: isOtherPerson ? profile.avatar : room.avatar,
+                        members: room.members.map((member) =>
+                            member.id === profile.id
+                                ? { ...member, ...profile }
+                                : member,
+                        ),
+                        lastMessage:
+                            room.lastMessage?.sender.id === profile.id
+                                ? { ...room.lastMessage, sender: profile }
+                                : room.lastMessage,
+                    };
+                }),
+            })),
+
+        setMemberLastSeen: (userId, lastSeen) =>
+            set((state) => ({
+                rooms: state.rooms.map((room) =>
+                    room.members.some((member) => member.id === userId)
                         ? {
                             ...room,
-                            lastMessage: message,
-                            updatedAt: message.createdAt,
+                            members: room.members.map((member) =>
+                                member.id === userId ? { ...member, lastSeen } : member,
+                            ),
                         }
                         : room,
                 ),
-            ),
-        })),
-    incrementUnread: (roomId) =>
-        set((state) => ({
-            rooms: state.rooms.map((room) =>
-                room.id === roomId
-                    ? {
-                        ...room,
-                        unreadCount: room.unreadCount + 1,
-                    }
-                    : room,
-            ),
-        })),
+            })),
 
-    clearUnread: (roomId) =>
-        set((state) => ({
-            rooms: state.rooms.map((room) =>
-                room.id === roomId
-                    ? {
-                        ...room,
-                        unreadCount: 0,
-                    }
+        setLastMessage: (roomId, lastMessage) =>
+            set((state) => ({
+                rooms: sortRooms(
+                    state.rooms.map((room) =>
+                        room.id === roomId
+                            ? { ...room, lastMessage, updatedAt: lastMessage.createdAt }
+                            : room,
+                    ),
+                ),
+            })),
+
+        patchLastMessage: (roomId, messageId, patch) =>
+            updateRoom(roomId, (room) =>
+                room.lastMessage?.id === messageId
+                    ? { ...room, lastMessage: { ...room.lastMessage, ...patch } }
                     : room,
             ),
-        })),
-}));
+
+        incrementUnread: (roomId) =>
+            updateRoom(roomId, (room) => ({
+                ...room,
+                unreadCount: room.unreadCount + 1,
+            })),
+
+        clearUnread: (roomId) =>
+            updateRoom(roomId, (room) =>
+                room.unreadCount === 0 ? room : { ...room, unreadCount: 0 },
+            ),
+
+        reset: () => set({ rooms: [], loaded: false, activeRoomId: null }),
+    };
+});
+
+export function useSavedRoomId() {
+    return useRoomStore((state) => state.rooms.find((room) => room.isSaved)?.id);
+}
+
+export function useActiveRoom() {
+    return useRoomStore((state) =>
+        state.rooms.find((room) => room.id === state.activeRoomId),
+    );
+}

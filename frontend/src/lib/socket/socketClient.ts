@@ -1,5 +1,8 @@
 import { SocketPayload } from "@/types/socket";
+import { useMessageStore } from "@/store/message.store";
 import { useSocketStore } from "@/store/socket.store";
+import { useTypingStore } from "@/store/typing.store";
+import { handleSocketEvent } from "./handle-event";
 
 let socket: WebSocket | null = null;
 let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -12,6 +15,16 @@ let reconnectAttempts = 0;
 let manuallyClosed = false;
 
 const MAX_RECONNECT_DELAY = 10000;
+
+//
+// Anything still in flight is lost, and nobody will tell us
+// when the people who were typing stop
+//
+function handleDisconnected() {
+    useSocketStore.getState().setConnected(false);
+    useMessageStore.getState().failPending();
+    useTypingStore.getState().reset();
+}
 
 export function connectSocket(token: string) {
     if (
@@ -38,6 +51,12 @@ export function connectSocket(token: string) {
         useSocketStore.getState().setConnected(true);
     };
 
+    ws.onmessage = (message) => {
+        const { event, data } = JSON.parse(message.data);
+
+        handleSocketEvent(event, data);
+    };
+
     ws.onclose = (event) => {
         //
         // A newer socket already replaced this one
@@ -47,7 +66,7 @@ export function connectSocket(token: string) {
         }
 
         socket = null;
-        useSocketStore.getState().setConnected(false);
+        handleDisconnected();
 
         //
         // Avoid reconnecting closed-on-purpose
@@ -65,10 +84,6 @@ export function connectSocket(token: string) {
         }, delay);
     };
 
-    ws.onerror = (error) => {
-        console.error("Socket error", error);
-    };
-
     return ws;
 }
 
@@ -84,19 +99,18 @@ export function disconnectSocket() {
     socket = null;
     current?.close();
 
-    useSocketStore.getState().setConnected(false);
+    handleDisconnected();
 }
 
-export function getSocket() {
-    return socket;
-}
-
+//
+// Returns false when there is no connection to send on
+//
 export function sendSocketEvent<T>(payload: SocketPayload<T>) {
-    if (!payload?.event) {
-        console.error("Invalid socket payload");
-        return;
+    if (socket?.readyState !== WebSocket.OPEN) {
+        return false;
     }
-    if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(payload));
-    }
+
+    socket.send(JSON.stringify(payload));
+
+    return true;
 }

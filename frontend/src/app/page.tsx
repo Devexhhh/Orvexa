@@ -1,25 +1,41 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import ChatLayout from "@/components/ui/chat/chat-layout";
-import { useRoomStore } from "@/store/room.store";
-import { getConversations } from "@/services/room.service";
+import { Button } from "@/components/ui/button";
+import Loader from "@/components/ui/loader";
+import FullScreenMessage from "@/components/ui/full-screen-message";
+import { useAuthStore } from "@/store/auth.store";
 
 export default function HomePage() {
-    const setRooms = useRoomStore((state) => state.setRooms);
+    const router = useRouter();
+    const status = useAuthStore((state) => state.status);
 
     useEffect(() => {
-        async function loadRooms() {
-            try {
-                const data = await getConversations();
-                setRooms(data.conversations || []);
-            } catch (error) {
-                console.error(error);
-            }
+        if (status === "signed-out") {
+            router.replace("/login");
         }
+    }, [status, router]);
 
-        loadRooms();
-    }, []);
+    if (status === "unreachable") {
+        return (
+            <FullScreenMessage>
+                <p>Orvexa can&apos;t reach its server. Check your connection, then try again.</p>
+                <Button className="mt-4" onClick={() => window.location.reload()}>
+                    Try again
+                </Button>
+            </FullScreenMessage>
+        );
+    }
+
+    if (status !== "signed-in") {
+        return (
+            <FullScreenMessage>
+                <Loader label="Loading your conversations" />
+            </FullScreenMessage>
+        );
+    }
 
     return <ChatLayout />;
 }

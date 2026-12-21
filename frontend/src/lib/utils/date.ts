@@ -59,3 +59,28 @@ export function formatLastSeen(dateString?: string | null) {
         ? `Last seen today at ${time}`
         : `Last seen ${day.toLowerCase() === "yesterday" ? "yesterday" : day} at ${time}`;
 }
+
+export function formatTime(dateString: string) {
+    return new Date(dateString).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
+
+//
+// Short form for lists: a time today, otherwise a date
+//
+export function formatListTime(dateString: string) {
+    const day = formatMessageDate(dateString);
+
+    if (day === "Today") {
+        return formatTime(dateString);
+    }
+
+    return day === "Yesterday"
+        ? day
+        : new Date(dateString).toLocaleDateString([], {
+            day: "numeric",
+            month: "short",
+        });
+}

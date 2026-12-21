@@ -1,46 +1,24 @@
 import { Router } from "express";
 import { authenticate } from "@modules/auth/auth.middleware";
 import {
-    createRoomController,
-    joinRoomController,
-    getUserRoomsController,
-    createDirectRoomController,
-    getUserConversationsController,
     addMemberController,
+    createDirectRoomController,
+    createRoomController,
+    getUserConversationsController,
+    removeMemberController,
+    renameRoomController,
 } from "./room.controller";
 
 const router = Router();
 
-router.post(
-    "/",
-    authenticate,
-    createRoomController,
-);
+router.use(authenticate);
 
-router.post("/:roomId/join", authenticate, joinRoomController);
+router.post("/", createRoomController);
+router.post("/direct", createDirectRoomController);
+router.get("/conversations", getUserConversationsController);
 
-router.get(
-    "/",
-    authenticate,
-    getUserRoomsController,
-);
-
-router.post(
-    "/direct",
-    authenticate,
-    createDirectRoomController,
-);
-
-router.get(
-    "/conversations",
-    authenticate,
-    getUserConversationsController
-);
-
-router.post(
-    "/:roomId/add-member",
-    authenticate,
-    addMemberController,
-);
+router.patch("/:roomId", renameRoomController);
+router.post("/:roomId/add-member", addMemberController);
+router.delete("/:roomId/members/:userId", removeMemberController);
 
 export default router;

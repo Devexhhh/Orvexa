@@ -71,6 +71,12 @@ class RoomManager {
     //
     // Is this socket subscribed to the room?
     //
+    leaveRoomForUser(roomId: string, userId: string) {
+        this.getUserSockets(userId).forEach((socket) => {
+            this.leaveRoom(roomId, socket);
+        });
+    }
+
     isInRoom(roomId: string, ws: CustomWebSocket) {
         return this.rooms.get(roomId)?.has(ws) ?? false;
     }
@@ -119,6 +125,21 @@ class RoomManager {
             if (client.readyState === client.OPEN) {
                 client.send(JSON.stringify(payload));
             }
+        });
+    }
+
+    //
+    // Broadcast to every socket on this instance
+    //
+    broadcastToAll(payload: unknown) {
+        const message = JSON.stringify(payload);
+
+        this.userSockets.forEach((sockets) => {
+            sockets.forEach((client) => {
+                if (client.readyState === client.OPEN) {
+                    client.send(message);
+                }
+            });
         });
     }
 

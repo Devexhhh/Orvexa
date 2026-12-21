@@ -1,80 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getUsers, UserSummary as User } from "@/services/user.service";
+import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/lib/api/client";
 import { createDirectRoom } from "@/services/room.service";
+import { UserSummary } from "@/services/user.service";
 import { useRoomStore } from "@/store/room.store";
+import Modal from "./modal";
+import UserPicker from "./user-picker";
 
-export default function NewChatModal() {
-    const [users, setUsers] = useState<User[]>([]);
-    const [open, setOpen] = useState(false);
-    const upsertRoom = useRoomStore((state) => state.upsertRoom);
-    const setActiveRoom = useRoomStore((state) => state.setActiveRoom);
-
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-
-        async function loadUsers() {
-            try {
-                const data = await getUsers();
-                setUsers(data);
-            } catch (error) {
-                console.error(error);
-            }
-        }
-
-        loadUsers();
-    }, [open]);
-
-    async function handleStartChat(userId: string) {
+export default function NewChatModal({ onClose }: { onClose: () => void }) {
+    async function startChat(user: UserSummary) {
         try {
-            const data = await createDirectRoom(userId);
+            const room = await createDirectRoom(user.id);
 
-            upsertRoom(data.room);
-            setActiveRoom(data.room);
-            setOpen(false);
+            useRoomStore.getState().upsertRoom(room);
+            useRoomStore.getState().openRoom(room.id);
+            onClose();
         } catch (error) {
-            console.error(error);
+            toast.error(apiErrorMessage(error, "The chat could not be started"));
         }
     }
 
     return (
-        <>
-            <button
-                onClick={() => setOpen(true)}
-                className="rounded bg-blue-500 px-3 py-2 text-white"
-            >
-                New Chat
-            </button>
-
-            {open && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black/50">
-                    <div className="w-96 rounded bg-white p-4">
-                        <h2 className="mb-4 text-lg font-semibold">Start Chat</h2>
-
-                        <div className="space-y-2">
-                            {users.map((user) => (
-                                <button
-                                    key={user.id}
-                                    onClick={() => handleStartChat(user.id)}
-                                    className="block w-full rounded border p-2 text-left hover:bg-gray-100"
-                                >
-                                    {user.username}
-                                </button>
-                            ))}
-                        </div>
-
-                        <button
-                            onClick={() => setOpen(false)}
-                            className="mt-4 text-sm text-gray-500"
-                        >
-                            Close
-                        </button>
-                    </div>
-                </div>
-            )}
-        </>
+        <Modal title="New chat" onClose={onClose}>
+            <UserPicker
+                actionLabel="Message"
+                emptyText="Nobody else has joined Orvexa yet"
+                onPick={startChat}
+            />
+        </Modal>
     );
 }

@@ -1,22 +1,19 @@
 import { api } from "@/lib/api/client";
 
-export async function uploadFile(file: File) {
+export const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+export interface UploadedFile {
+    fileUrl: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+}
+
+export async function uploadFile(file: File): Promise<UploadedFile> {
     const formData = new FormData();
+    formData.append("file", file);
 
-    formData.append(
-        "file",
-        file,
-    );
+    const response = await api.post("/api/uploads", formData);
 
-    const response = await api.post(
-        "/api/uploads",
-        formData,
-        {
-            headers: {
-                "Content-Type": "multipart/form-data",
-            },
-        },
-    );
-
-    return response.data;
+    return response.data.file;
 }

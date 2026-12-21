@@ -1,11 +1,6 @@
 import { z } from "zod";
-import { MessageType } from "./message.types";
 
-export const createMessageSchema = z.object({
-    roomId: z.string().min(1),
-    type: z.enum(MessageType),
-    content: z.string().min(1),
-    fileUrl: z.string().optional(),
-    fileName: z.string().optional(),
-    fileSize: z.number().optional(),
+export const getMessagesQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+    cursor: z.string().min(1).optional(),
 });

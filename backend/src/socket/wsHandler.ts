@@ -11,6 +11,7 @@ import { updateLastSeenService } from "@modules/users/user.service";
 import { getUserRoomIdsService } from "@modules/rooms/room.service";
 import { sendSocketEvent } from "./utils/send";
 import { checkRateLimit } from "./middleware/rateLimiter";
+import { AppError } from "@shared/errors/AppError";
 import { sendSocketError } from "@shared/utils/socketError";
 
 export function attachWebSocketHandlers(wss: WebSocketServer) {
@@ -26,22 +27,24 @@ export function attachWebSocketHandlers(wss: WebSocketServer) {
         const userId = ws.userId;
         ws.isAlive = true;
         roomManager.registerUserSocket(ws);
-        presenceManager.addUser(userId);
 
         //
-        // Snapshot of who is already online
+        // Register presence, then send the snapshot of who is
+        // online (all instances) and announce this user
         //
-        sendSocketEvent(ws, SocketEvent.ONLINE_USERS, {
-            userIds: presenceManager.getOnlineUsers(),
-        });
+        presenceManager
+            .addUser(userId)
+            .then(() => presenceManager.getOnlineUsers())
+            .then(async (userIds) => {
+                if (ws.readyState === ws.OPEN) {
+                    sendSocketEvent(ws, SocketEvent.ONLINE_USERS, { userIds });
+                }
 
-        broadcastPresence(
-            wss,
-
-            SocketEvent.USER_ONLINE,
-
-            userId,
-        );
+                await broadcastPresence(SocketEvent.USER_ONLINE, userId);
+            })
+            .catch((error) => {
+                console.error("PRESENCE CONNECT ERROR:", error);
+            });
 
         //
         // Subscribe to every room the user belongs to,
@@ -105,44 +108,51 @@ export function attachWebSocketHandlers(wss: WebSocketServer) {
 
                 await handler(ws, parsedMessage.data);
             } catch (error) {
+                //
+                // Expected errors are safe to show; anything else may
+                // contain internals (e.g. database details)
+                //
+                if (error instanceof AppError) {
+                    sendSocketError(ws, error.message);
+                    return;
+                }
+
                 console.error("SOCKET MESSAGE ERROR:", error);
 
-                sendSocketError(
-                    ws,
-                    error instanceof Error ? error.message : "Socket error",
-                );
+                sendSocketError(ws, "Something went wrong");
             }
         });
 
         ws.on("close", async () => {
             roomManager.removeSocket(ws);
-            presenceManager.removeUser(userId);
-
-            //
-            // Other tabs/devices still connected
-            //
-            if (presenceManager.isOnline(userId)) {
-                ws.removeAllListeners();
-                return;
-            }
-
-            const lastSeen = new Date();
+            ws.removeAllListeners();
 
             try {
+                await presenceManager.removeUser(userId);
+
+                //
+                // Other tabs/devices still connected (any instance)
+                //
+                if (await presenceManager.isOnline(userId)) {
+                    return;
+                }
+
+                const lastSeen = new Date();
+
                 await updateLastSeenService(userId, lastSeen);
+
+                //
+                // User may have reconnected while we were saving
+                //
+                if (!(await presenceManager.isOnline(userId))) {
+                    await broadcastPresence(SocketEvent.USER_OFFLINE, userId, {
+                        lastSeen,
+                    });
+                }
             } catch (error) {
-                console.error(error);
+                console.error("PRESENCE DISCONNECT ERROR:", error);
             }
 
-            //
-            // User may have reconnected while we were saving
-            //
-            if (!presenceManager.isOnline(userId)) {
-                broadcastPresence(wss, SocketEvent.USER_OFFLINE, userId, {
-                    lastSeen,
-                });
-            }
-            ws.removeAllListeners();
             console.log("Client disconnected");
         });
     });

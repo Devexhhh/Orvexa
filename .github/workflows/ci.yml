@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      NEXT_PUBLIC_WS_URL: ws://localhost:3000/ws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx eslint src
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: orvexa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/orvexa
+      REDIS_URL: redis://localhost:6379
+      # Placeholders: the smoke test signs its own tokens and never uses Google
+      JWT_SECRET: ci-only-secret-that-protects-nothing
+      GOOGLE_CLIENT_ID: ci
+      GOOGLE_CLIENT_SECRET: ci
+      GOOGLE_CALLBACK_URL: http://localhost:3000/api/auth/google/callback
+      CLIENT_URLS: http://localhost:3001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+
+      - name: Start two instances
+        run: |
+          PORT=3000 PUBLIC_API_URL=http://localhost:3000 node dist/server.js > a.log 2>&1 &
+          PORT=3010 PUBLIC_API_URL=http://localhost:3010 node dist/server.js > b.log 2>&1 &
+          for port in 3000 3010; do
+            timeout 30 sh -c "until nc -z localhost $port; do sleep 1; done"
+          done
+
+      - name: Smoke test, one instance
+        run: npm run smoke:multiuser
+      - name: Smoke test, one user on each instance
+        run: npm run smoke:multiuser
+        env:
+          SMOKE_API_URL_B: http://localhost:3010
+
+      - name: Server logs
+        if: failure()
+        run: cat a.log b.log

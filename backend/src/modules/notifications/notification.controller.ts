@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
-
 import {
     getUserNotificationsService,
+    markAllNotificationsAsReadService,
     markNotificationAsReadService,
 } from "./notification.service";
 
@@ -9,38 +9,36 @@ export async function getNotificationsController(
     req: Request,
     res: Response,
 ) {
-    try {
-        const userId = req.user!.id;
-        const notifications = await getUserNotificationsService(userId);
+    const notifications = await getUserNotificationsService(req.userId!);
 
-        return res.status(200).json({
-            success: true,
-            notifications,
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch notifications",
-        });
-    }
+    return res.status(200).json({
+        success: true,
+        notifications,
+    });
 }
 
 export async function markNotificationAsReadController(
     req: Request,
     res: Response,
 ) {
-    try {
-        const notificationId = String(req.params.notificationId);
-        const notification = await markNotificationAsReadService(notificationId);
+    const notification = await markNotificationAsReadService(
+        String(req.params.notificationId),
+        req.userId!,
+    );
 
-        return res.status(200).json({
-            success: true,
-            notification,
-        });
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Failed to update notification",
-        });
-    }
+    return res.status(200).json({
+        success: true,
+        notification,
+    });
+}
+
+export async function markAllNotificationsAsReadController(
+    req: Request,
+    res: Response,
+) {
+    await markAllNotificationsAsReadService(req.userId!);
+
+    return res.status(200).json({
+        success: true,
+    });
 }

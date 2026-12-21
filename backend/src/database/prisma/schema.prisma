@@ -14,17 +14,19 @@ datasource db {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  googleId      String         @unique
-  email         String         @unique
+  id            String            @id @default(cuid())
+  googleId      String            @unique
+  email         String            @unique
   username      String
   avatar        String?
-  createdAt     DateTime       @default(now())
+  createdAt     DateTime          @default(now())
   messages      Message[]
   roomMembers   RoomMember[]
   messageReads  MessageRead[]
   lastSeen      DateTime?
   notifications Notification[]
+  reactions     MessageReaction[]
+  savedRoom     Room?
 }
 
 model Room {
@@ -36,8 +38,17 @@ model Room {
   messages  Message[]
   isDirect  Boolean      @default(false)
 
+  // Set on a user's private "Saved messages" room, one per user
+  savedForId String? @unique
+  savedFor   User?   @relation(fields: [savedForId], references: [id])
+
   @@index([isDirect])
   @@index([isGroup])
+}
+
+enum RoomRole {
+  OWNER
+  MEMBER
 }
 
 model RoomMember {
@@ -45,6 +56,7 @@ model RoomMember {
   userId   String
   roomId   String
   joinedAt DateTime @default(now())
+  role     RoomRole @default(MEMBER)
   user     User     @relation(fields: [userId], references: [id])
   room     Room     @relation(fields: [roomId], references: [id])
 
@@ -54,7 +66,7 @@ model RoomMember {
 }
 
 model Message {
-  id        String        @id @default(cuid())
+  id        String            @id @default(cuid())
   roomId    String
   senderId  String
   type      String
@@ -62,19 +74,35 @@ model Message {
   fileUrl   String?
   fileName  String?
   fileSize  Int?
-  createdAt DateTime      @default(now())
-  room      Room          @relation(fields: [roomId], references: [id])
-  sender    User          @relation(fields: [senderId], references: [id])
+  createdAt DateTime          @default(now())
+  room      Room              @relation(fields: [roomId], references: [id])
+  sender    User              @relation(fields: [senderId], references: [id])
   reads     MessageRead[]
-  isEdited  Boolean       @default(false)
+  isEdited  Boolean           @default(false)
   editedAt  DateTime?
-  isDeleted Boolean       @default(false)
+  isDeleted Boolean           @default(false)
   deletedAt DateTime?
+  replyToId String?
+  replyTo   Message?          @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[]         @relation("MessageReplies")
+  reactions MessageReaction[]
 
   @@index([roomId])
   @@index([senderId])
   @@index([createdAt])
   @@index([roomId, createdAt])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId, emoji])
 }
 
 model MessageRead {

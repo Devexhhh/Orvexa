@@ -1,5 +1,6 @@
 import { prisma } from "@database/prisma";
-import { Prisma } from "@database/generated";
+import { Prisma, RoomRole } from "@database/generated";
+import { getUnreadCount } from "@modules/messages/message.repository";
 import { CreateRoomDTO } from "./room.types";
 
 //
@@ -7,6 +8,9 @@ import { CreateRoomDTO } from "./room.types";
 //
 const conversationRoomInclude = {
     members: {
+        orderBy: {
+            joinedAt: "asc",
+        },
         include: {
             user: {
                 select: {
@@ -23,6 +27,19 @@ const conversationRoomInclude = {
             createdAt: "desc",
         },
         take: 1,
+        select: {
+            id: true,
+            type: true,
+            content: true,
+            createdAt: true,
+            isDeleted: true,
+            sender: {
+                select: {
+                    id: true,
+                    username: true,
+                },
+            },
+        },
     },
 } satisfies Prisma.RoomInclude;
 
@@ -30,12 +47,93 @@ export type ConversationRoom = Prisma.RoomGetPayload<{
     include: typeof conversationRoomInclude;
 }>;
 
-export async function createRoom(data: CreateRoomDTO) {
+//
+// The creator is the group's owner
+//
+export async function createGroupRoom(data: CreateRoomDTO, creatorId: string) {
     return prisma.room.create({
         data: {
             name: data.name,
-            isGroup: data.isGroup || false,
+            isGroup: true,
+            members: {
+                create: {
+                    userId: creatorId,
+                    role: RoomRole.OWNER,
+                },
+            },
         },
+    });
+}
+
+export async function renameRoom(roomId: string, name: string) {
+    return prisma.room.update({
+        where: {
+            id: roomId,
+        },
+        data: {
+            name,
+        },
+    });
+}
+
+export async function findMembership(roomId: string, userId: string) {
+    return prisma.roomMember.findUnique({
+        where: {
+            userId_roomId: {
+                userId,
+                roomId,
+            },
+        },
+    });
+}
+
+//
+// Remove a member. If the owner leaves, the longest-standing member
+// takes over; if nobody is left, the room and its history are deleted.
+// Returns the new owner's id when ownership changed.
+//
+export async function removeMember(roomId: string, userId: string) {
+    return prisma.$transaction(async (tx) => {
+        const removed = await tx.roomMember.delete({
+            where: {
+                userId_roomId: {
+                    userId,
+                    roomId,
+                },
+            },
+        });
+
+        const next = await tx.roomMember.findFirst({
+            where: {
+                roomId,
+            },
+            orderBy: {
+                joinedAt: "asc",
+            },
+        });
+
+        if (!next) {
+            await tx.messageRead.deleteMany({ where: { message: { roomId } } });
+            await tx.message.deleteMany({ where: { roomId } });
+            await tx.room.delete({ where: { id: roomId } });
+
+            return null;
+        }
+
+        if (removed.role !== RoomRole.OWNER) {
+            return null;
+        }
+
+        await tx.roomMember.update({
+            where: {
+                id: next.id,
+            },
+            data: {
+                role: RoomRole.OWNER,
+            },
+        });
+
+        return next.userId;
     });
 }
 
@@ -55,18 +153,6 @@ export async function addUserToRoom(
         data: {
             roomId,
             userId,
-        },
-    });
-}
-
-export async function getUserRooms(userId: string) {
-    return prisma.roomMember.findMany({
-        where: {
-            userId,
-        },
-
-        include: {
-            room: true,
         },
     });
 }
@@ -157,22 +243,51 @@ export async function createDirectRoom(
     });
 }
 
-async function countUnread(roomId: string, userId: string) {
-    return prisma.message.count({
+//
+// Returns the new room's id, or null when the user already has one
+//
+export async function createSavedRoomIfMissing(userId: string) {
+    const existing = await prisma.room.findUnique({
         where: {
-            roomId,
-
-            senderId: {
-                not: userId,
-            },
-
-            reads: {
-                none: {
-                    userId,
-                },
-            },
+            savedForId: userId,
+        },
+        select: {
+            id: true,
         },
     });
+
+    if (existing) {
+        return null;
+    }
+
+    try {
+        const room = await prisma.room.create({
+            data: {
+                name: "Saved messages",
+                savedForId: userId,
+                members: {
+                    create: {
+                        userId,
+                        role: RoomRole.OWNER,
+                    },
+                },
+            },
+        });
+
+        return room.id;
+    } catch (error) {
+        //
+        // Another tab created it at the same moment
+        //
+        if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+        ) {
+            return null;
+        }
+
+        throw error;
+    }
 }
 
 //
@@ -205,10 +320,14 @@ function toConversation(
         avatar,
         isDirect: room.isDirect,
         isGroup: room.isGroup,
+        isSaved: room.savedForId !== null,
         unreadCount,
         lastMessage: room.messages[0] || null,
         updatedAt: room.messages[0]?.createdAt || room.createdAt,
-        members: room.members.map((member) => member.user),
+        members: room.members.map((member) => ({
+            ...member.user,
+            role: member.role,
+        })),
     };
 }
 
@@ -229,7 +348,7 @@ export async function getConversationForUser(
         return null;
     }
 
-    const unreadCount = await countUnread(room.id, userId);
+    const unreadCount = await getUnreadCount(room.id, userId);
 
     return toConversation(room, userId, unreadCount);
 }
@@ -249,7 +368,7 @@ export async function getUserConversations(userId: string) {
 
     return Promise.all(
         memberships.map(async (membership) => {
-            const unreadCount = await countUnread(membership.roomId, userId);
+            const unreadCount = await getUnreadCount(membership.roomId, userId);
 
             return toConversation(membership.room, userId, unreadCount);
         }),
