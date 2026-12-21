@@ -21,6 +21,7 @@ import { Input } from "../input";
 import ConfirmDialog from "./confirm-dialog";
 import Modal from "./modal";
 import UserPicker from "./user-picker";
+import { useNow } from "@/hooks/useNow";
 
 interface GroupInfoModalProps {
     room: Conversation;
@@ -34,6 +35,10 @@ interface GroupInfoModalProps {
 export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
     const currentUserId = useAuthStore((state) => state.user?.id);
     const onlineUsers = usePresenceStore((state) => state.onlineUsers);
+    const awayUsers = usePresenceStore((state) => state.awayUsers);
+
+    // Keeps "last seen" current while the dialog is open
+    useNow();
     const [adding, setAdding] = useState(false);
     const [name, setName] = useState(room.name);
     const [confirmingLeave, setConfirmingLeave] = useState(false);
@@ -137,6 +142,7 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
             <ul className="max-h-72 overflow-y-auto">
                 {room.members.map((member) => {
                     const online = onlineUsers.includes(member.id);
+                    const away = online && awayUsers.includes(member.id);
                     const isSelf = member.id === currentUserId;
 
                     return (
@@ -146,6 +152,7 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
                                 name={member.username}
                                 src={member.avatar}
                                 online={online}
+                                away={away}
                             />
                             <div className="min-w-0 flex-1">
                                 <div className="truncate">
@@ -153,7 +160,7 @@ export default function GroupInfoModal({ room, onClose }: GroupInfoModalProps) {
                                     {isSelf && <span className="text-muted-foreground"> (you)</span>}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                    {online ? "Online" : formatLastSeen(member.lastSeen)}
+                                    {away ? "Away" : online ? "Online" : formatLastSeen(member.lastSeen)}
                                     {member.role === "OWNER" && " (owner)"}
                                 </div>
                             </div>

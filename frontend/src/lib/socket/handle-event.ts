@@ -41,6 +41,10 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
 
             messages.receiveMessage(data);
             rooms.setLastMessage(data.roomId, data);
+
+            if (data.savedFromId) {
+                messages.setSaved([data.savedFromId], true);
+            }
             typing.removeTypingUser(data.roomId, data.senderId);
             break;
 
@@ -59,6 +63,23 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
                 isDeleted: true,
             });
             break;
+
+        //
+        // Gone completely: removed from Saved messages, or deleted for me
+        //
+        case SocketEvent.MESSAGE_REMOVED: {
+            notifications.removeForMessage(data.messageId);
+            messages.removeMessage(data.roomId, data.messageId);
+
+            if (data.savedFromId) {
+                messages.setSaved([data.savedFromId], false);
+            }
+
+            const remaining = useMessageStore.getState().messages[data.roomId] ?? [];
+
+            rooms.replaceLastMessage(data.roomId, data.messageId, remaining.at(-1) ?? null);
+            break;
+        }
 
         case SocketEvent.MESSAGE_REACTIONS_UPDATED:
             messages.patchMessage(data.roomId, data.messageId, {
@@ -112,15 +133,20 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
             break;
 
         case SocketEvent.ONLINE_USERS:
-            presence.setOnlineUsers(data.userIds);
+            presence.setOnlineUsers(data.userIds, data.awayUserIds ?? []);
             break;
 
         case SocketEvent.USER_ONLINE:
             presence.addOnlineUser(data.userId);
             break;
 
+        case SocketEvent.USER_STATUS:
+            presence.setAway(data.userId, data.away);
+            break;
+
         case SocketEvent.USER_OFFLINE:
             presence.removeOnlineUser(data.userId);
+            typing.removeUserEverywhere(data.userId);
             rooms.setMemberLastSeen(data.userId, data.lastSeen);
             break;
 

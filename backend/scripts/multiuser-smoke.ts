@@ -188,6 +188,18 @@ async function main() {
         await B.waitFor("USER_ONLINE", (d) => d.userId === A.userId);
         pass("both users connected; B saw A come online");
 
+        A.send("PRESENCE_STATUS", { away: true });
+        await B.waitFor("USER_STATUS", (d) => d.userId === A.userId && d.away === true);
+        const second = new Client("A2", A.userId, A.token);
+        await second.connect();
+        const awaySnapshot = await second.waitFor("ONLINE_USERS");
+        assert(!awaySnapshot.awayUserIds.includes(A.userId), "A has a tab in use but shows as away");
+        await second.close();
+        await B.waitFor("USER_STATUS", (d) => d.userId === A.userId && d.away === true);
+        A.send("PRESENCE_STATUS", { away: false });
+        await B.waitFor("USER_STATUS", (d) => d.userId === A.userId && d.away === false);
+        pass("a user is away only while none of their tabs is in use");
+
         const created = await A.api("POST", "/api/rooms", {
             name: `Orvexa Developers (smoke ${Date.now()})`,
             isGroup: true,
@@ -365,8 +377,37 @@ async function main() {
         const note = await A.waitFor("MESSAGE_RECEIVED", (d) => d.clientId === "s-1");
         assert((await A.api("POST", `/api/rooms/${savedA[0].id}/add-member`, { userId: B.userId })).status === 400, "saved room accepted a member");
         A.send("DELETE_MESSAGE", { roomId: savedA[0].id, messageId: note.id });
-        await A.waitFor("MESSAGE_DELETED", (d) => d.messageId === note.id);
+        await A.waitFor("MESSAGE_REMOVED", (d) => d.messageId === note.id);
+        assert((await prisma.message.count({ where: { id: note.id } })) === 0, "deleted note left a row behind");
         pass("saved messages are private to each user");
+
+        A.send("SEND_MESSAGE", { roomId, type: "TEXT", content: "keep this", clientId: "k-1" });
+        const keep = await A.waitFor("MESSAGE_RECEIVED", (d) => d.clientId === "k-1");
+        await B.waitFor("MESSAGE_RECEIVED", (d) => d.id === keep.id);
+        B.send("SAVE_MESSAGE", { roomId, messageId: keep.id, saved: true });
+        B.send("SAVE_MESSAGE", { roomId, messageId: keep.id, saved: true });
+        const copy = await B.waitFor("MESSAGE_RECEIVED", (d) => d.savedFromId === keep.id);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        assert((await prisma.message.count({ where: { savedFromId: keep.id } })) === 1, "saving twice made two copies");
+        assert(copy.roomId === savedB[0].id && copy.content === "keep this", "the copy went to the wrong place");
+        assert((await B.api("GET", `/api/messages/${roomId}/messages`)).body.savedIds.includes(keep.id), "bookmark state not returned");
+        assert(!(await A.api("GET", `/api/messages/${roomId}/messages`)).body.savedIds.includes(keep.id), "A sees B's bookmark");
+        B.send("SAVE_MESSAGE", { roomId, messageId: keep.id, saved: false });
+        await B.waitFor("MESSAGE_REMOVED", (d) => d.messageId === copy.id && d.savedFromId === keep.id);
+        assert((await prisma.message.count({ where: { savedFromId: keep.id } })) === 0, "unsaving left the copy");
+        pass("a message is saved once, and tapping again removes it");
+
+        B.send("HIDE_MESSAGE", { roomId, messageId: keep.id });
+        await B.waitFor("ERROR", (d) => /Only deleted/.test(d.message));
+        A.send("DELETE_MESSAGE", { roomId, messageId: keep.id });
+        await B.waitFor("MESSAGE_DELETED", (d) => d.messageId === keep.id);
+        B.send("HIDE_MESSAGE", { roomId, messageId: keep.id });
+        await B.waitFor("MESSAGE_REMOVED", (d) => d.messageId === keep.id);
+        const idsFor = async (client: typeof A) =>
+            (await client.api("GET", `/api/messages/${roomId}/messages`)).body.messages.map((m: any) => m.id);
+        assert(!(await idsFor(B)).includes(keep.id), "hidden message still listed for B");
+        assert((await idsFor(A)).includes(keep.id), "hiding removed the message for A too");
+        pass("a deleted message can be removed for one person only");
 
         const { username, avatar } = (await A.api("GET", "/api/auth/me")).body.user;
         assert((await A.api("PATCH", "/api/users/me", { username: " " })).status === 400, "blank name accepted");

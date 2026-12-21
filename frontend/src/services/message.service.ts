@@ -7,13 +7,14 @@ import { Message } from "@/types/message";
 export async function getMessages(
     roomId: string,
     cursor?: string,
-): Promise<{ messages: Message[]; hasMore: boolean }> {
+): Promise<{ messages: Message[]; savedIds: string[]; hasMore: boolean }> {
     const response = await api.get(`/api/messages/${roomId}/messages`, {
         params: { limit: 30, cursor },
     });
 
     return {
         messages: response.data.messages.reverse(),
+        savedIds: response.data.savedIds ?? [],
         hasMore: response.data.hasMore,
     };
 }

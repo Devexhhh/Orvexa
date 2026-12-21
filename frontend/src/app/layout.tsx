@@ -1,13 +1,17 @@
 import "./globals.css";
-import type { Metadata } from "next";
-import { Doto, Schibsted_Grotesk } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Doto, Instrument_Sans } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/providers/auth-provider";
 import SocketProvider from "@/providers/socket-provider";
+import MotionProvider from "@/components/motion-provider";
 
-const schibsted = Schibsted_Grotesk({
+//
+// Interface and messages
+//
+const instrument = Instrument_Sans({
     subsets: ["latin"],
-    variable: "--font-schibsted",
+    variable: "--font-ui",
 });
 
 //
@@ -28,6 +32,19 @@ const applyTheme = `try {
     document.documentElement.classList.toggle("dark", dark);
 } catch {}`;
 
+//
+// Fill the whole screen on phones with a notch; safe areas are padded
+//
+export const viewport: Viewport = {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: [
+        { media: "(prefers-color-scheme: dark)", color: "#0b090a" },
+        { media: "(prefers-color-scheme: light)", color: "#ece9ea" },
+    ],
+};
+
 export const metadata: Metadata = {
     title: "Orvexa",
     description: "Group and direct messaging in real time",
@@ -41,16 +58,18 @@ export default function RootLayout({
     return (
         <html
             lang="en"
-            className={`${schibsted.variable} ${doto.variable}`}
+            className={`${instrument.variable} ${doto.variable}`}
             suppressHydrationWarning
         >
             <head>
                 <script dangerouslySetInnerHTML={{ __html: applyTheme }} />
             </head>
             <body className="font-sans antialiased">
-                <AuthProvider>
-                    <SocketProvider>{children}</SocketProvider>
-                </AuthProvider>
+                <MotionProvider>
+                    <AuthProvider>
+                        <SocketProvider>{children}</SocketProvider>
+                    </AuthProvider>
+                </MotionProvider>
                 <Toaster
                     position="top-center"
                     toastOptions={{

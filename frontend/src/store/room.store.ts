@@ -32,6 +32,12 @@ interface RoomState {
         messageId: string,
         patch: Partial<LastMessage>,
     ) => void;
+    // After a message is removed, show the one before it in the preview
+    replaceLastMessage: (
+        roomId: string,
+        removedId: string,
+        previous: LastMessage | null,
+    ) => void;
     incrementUnread: (roomId: string) => void;
     clearUnread: (roomId: string) => void;
     reset: () => void;
@@ -185,6 +191,13 @@ export const useRoomStore = create<RoomState>((set) => {
             updateRoom(roomId, (room) =>
                 room.lastMessage?.id === messageId
                     ? { ...room, lastMessage: { ...room.lastMessage, ...patch } }
+                    : room,
+            ),
+
+        replaceLastMessage: (roomId, removedId, previous) =>
+            updateRoom(roomId, (room) =>
+                room.lastMessage?.id === removedId
+                    ? { ...room, lastMessage: previous }
                     : room,
             ),
 

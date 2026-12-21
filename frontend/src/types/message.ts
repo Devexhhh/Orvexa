@@ -34,6 +34,9 @@ export interface Message {
     isEdited?: boolean;
     isDeleted?: boolean;
     replyTo?: ReplyPreview | null;
+
+    // Set on a copy kept in Saved messages: the original's id
+    savedFromId?: string | null;
     reactions: Reaction[];
     readBy: string[];
 

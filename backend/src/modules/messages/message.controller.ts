@@ -26,11 +26,17 @@ export async function getRoomMessagesController(req: Request, res: Response) {
     }
 
     const { limit, cursor } = query.data;
-    const messages = await getRoomMessagesService(roomId, limit, cursor);
+    const { messages, savedIds } = await getRoomMessagesService(
+        roomId,
+        req.userId!,
+        limit,
+        cursor,
+    );
 
     return res.status(200).json({
         success: true,
         messages,
+        savedIds,
         hasMore: messages.length === limit,
     });
 }

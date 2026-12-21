@@ -15,6 +15,9 @@ const HEARTBEAT_MS = 10_000;
 const TTL_SECONDS = 30;
 
 const serverKey = (serverId: string) => `presence:server:${serverId}`;
+
+// Sockets per user that are in use (not hidden or idle), per instance
+const activeKey = (serverId: string) => `presence:active:${serverId}`;
 const offlineLockKey = (userId: string) => `presence:offline-lock:${userId}`;
 
 //
@@ -25,6 +28,7 @@ type VanishedHandler = (userIds: string[]) => void | Promise<void>;
 
 class PresenceManager {
     private local: Map<string, number> = new Map();
+    private localActive: Map<string, number> = new Map();
     private heartbeat?: NodeJS.Timeout;
 
     //
@@ -62,7 +66,7 @@ class PresenceManager {
             clearInterval(this.heartbeat);
         }
 
-        await redis.del(serverKey(SERVER_ID));
+        await redis.del([serverKey(SERVER_ID), activeKey(SERVER_ID)]);
         await redis.sRem(SERVERS_KEY, SERVER_ID);
     }
 
@@ -74,18 +78,81 @@ class PresenceManager {
 
         this.local.set(userId, count);
 
+        // A new socket starts out in use
+        const active = (this.localActive.get(userId) || 0) + 1;
+
+        this.localActive.set(userId, active);
+
         await redis
             .multi()
             .hSet(serverKey(SERVER_ID), userId, count)
             .expire(serverKey(SERVER_ID), TTL_SECONDS)
+            .hSet(activeKey(SERVER_ID), userId, active)
+            .expire(activeKey(SERVER_ID), TTL_SECONDS)
             .sAdd(SERVERS_KEY, SERVER_ID)
             .exec();
     }
 
     //
-    // A socket of `userId` disconnected from this instance
+    // A socket switched between in use and away
     //
-    async removeUser(userId: string) {
+    async setSocketAway(userId: string, away: boolean) {
+        const active = Math.max(0, (this.localActive.get(userId) || 0) + (away ? -1 : 1));
+
+        if (active === 0) {
+            this.localActive.delete(userId);
+            await redis.hDel(activeKey(SERVER_ID), userId);
+            return;
+        }
+
+        this.localActive.set(userId, active);
+        await redis
+            .multi()
+            .hSet(activeKey(SERVER_ID), userId, active)
+            .expire(activeKey(SERVER_ID), TTL_SECONDS)
+            .exec();
+    }
+
+    //
+    // At least one socket of this user, on any instance, is in use
+    //
+    async isActive(userId: string) {
+        if (this.localActive.has(userId)) {
+            return true;
+        }
+
+        const servers = await redis.sMembers(SERVERS_KEY);
+
+        for (const serverId of servers) {
+            if (serverId !== SERVER_ID && (await redis.hExists(activeKey(serverId), userId))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    //
+    // Online users with no socket in use anywhere
+    //
+    async getAwayUsers(onlineUserIds: string[]) {
+        const active = new Set(this.localActive.keys());
+        const servers = await redis.sMembers(SERVERS_KEY);
+
+        for (const serverId of servers) {
+            if (serverId !== SERVER_ID) {
+                (await redis.hKeys(activeKey(serverId))).forEach((id) => active.add(id));
+            }
+        }
+
+        return onlineUserIds.filter((id) => !active.has(id));
+    }
+
+    async removeUser(userId: string, wasActive = true) {
+        if (wasActive && this.local.has(userId)) {
+            await this.setSocketAway(userId, true);
+        }
+
         const current = this.local.get(userId);
 
         if (!current) {
@@ -198,11 +265,17 @@ class PresenceManager {
     //
     private async sync() {
         const key = serverKey(SERVER_ID);
-        const tx = redis.multi().del(key);
+        const active = activeKey(SERVER_ID);
+        const tx = redis.multi().del(key).del(active);
 
         if (this.local.size > 0) {
             tx.hSet(key, Object.fromEntries(this.local))
                 .expire(key, TTL_SECONDS);
+        }
+
+        if (this.localActive.size > 0) {
+            tx.hSet(active, Object.fromEntries(this.localActive))
+                .expire(active, TTL_SECONDS);
         }
 
         await tx.sAdd(SERVERS_KEY, SERVER_ID).exec();

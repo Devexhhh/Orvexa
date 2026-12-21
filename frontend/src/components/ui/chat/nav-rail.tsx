@@ -35,7 +35,7 @@ export default function NavRail() {
     return (
         <nav
             aria-label="Main"
-            className={`shrink-0 items-center justify-around gap-1.5 border-t p-2 md:flex md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 ${activeRoom ? "hidden" : "flex"}`}
+            className={`shrink-0 items-center justify-around gap-1.5 border-t bg-background/80 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:flex md:bg-transparent md:pb-3 md:backdrop-blur-none md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 ${activeRoom ? "hidden" : "flex"}`}
         >
             <span aria-hidden className="mb-3 hidden md:block">
                 <DotmSquare3

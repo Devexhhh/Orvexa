@@ -26,6 +26,7 @@ model User {
   lastSeen      DateTime?
   notifications Notification[]
   reactions     MessageReaction[]
+  hiddenMessages MessageHidden[]
   savedRoom     Room?
 }
 
@@ -87,6 +88,14 @@ model Message {
   replies   Message[]         @relation("MessageReplies")
   reactions MessageReaction[]
 
+  // A copy kept in someone's Saved messages points at the original
+  savedFromId String?
+  savedFrom   Message?        @relation("SavedCopies", fields: [savedFromId], references: [id], onDelete: SetNull)
+  savedCopies Message[]       @relation("SavedCopies")
+  hiddenBy    MessageHidden[]
+
+  // One copy per original in each Saved messages room
+  @@unique([roomId, savedFromId])
   @@index([roomId])
   @@index([senderId])
   @@index([createdAt])
@@ -132,4 +141,16 @@ model Notification {
   @@index([userId])
   @@index([createdAt])
   @@index([isRead])
+}
+
+// A deleted message someone removed from their own view ("Delete for me")
+model MessageHidden {
+  messageId String
+  userId    String
+  hiddenAt  DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
 }

@@ -1,10 +1,16 @@
+import { Prisma } from "@database/generated";
 import { AppError } from "@shared/errors/AppError";
 import { deleteMessageNotificationsService } from "@modules/notifications/notification.service";
 import { isTrustedFileUrl } from "@modules/uploads/storage.service";
 import {
     createMessage,
     findMessage,
+    findSavedCopy,
+    findSavedOriginalIds,
+    findSavedRoomId,
     getRoomMessages,
+    hideMessageForUser,
+    removeMessage,
     getUnreadCount,
     markRoomAsRead,
     softDeleteMessage,
@@ -73,12 +79,22 @@ export async function createMessageService(data: PersistMessageDTO) {
 
 export async function getRoomMessagesService(
     roomId: string,
+    userId: string,
     limit: number,
     cursor?: string,
 ) {
-    const messages = await getRoomMessages(roomId, limit, cursor);
+    const messages = await getRoomMessages(roomId, userId, limit, cursor);
+    const savedRoomId = await findSavedRoomId(userId);
 
-    return messages.map(toMessageResponse);
+    //
+    // Which of these the user keeps in Saved messages, for the bookmark
+    //
+    const savedIds =
+        savedRoomId && savedRoomId !== roomId
+            ? await findSavedOriginalIds(savedRoomId, messages.map((message) => message.id))
+            : [];
+
+    return { messages: messages.map(toMessageResponse), savedIds };
 }
 
 export async function getUnreadCountService(roomId: string, userId: string) {
@@ -109,13 +125,102 @@ export async function deleteMessageService(
     roomId: string,
     userId: string,
 ) {
-    await getOwnMessage(messageId, roomId, userId);
+    const own = await getOwnMessage(messageId, roomId, userId);
+
+    //
+    // In Saved messages nobody else needs to see that something was
+    // there, so the message goes completely
+    //
+    if (roomId === (await findSavedRoomId(userId))) {
+        await removeMessage(messageId);
+
+        return { removed: true as const, savedFromId: own.savedFromId };
+    }
 
     const message = await softDeleteMessage(messageId);
 
     await deleteMessageNotificationsService(messageId);
 
-    return message;
+    return { removed: false as const, message };
+}
+
+//
+// Keeps or drops the copy of a message in the user's Saved messages.
+// Asking for the state it is already in changes nothing, so tapping
+// the bookmark twice can never make two copies.
+//
+export async function setMessageSavedService(
+    messageId: string,
+    roomId: string,
+    userId: string,
+    saved: boolean,
+) {
+    const savedRoomId = await findSavedRoomId(userId);
+
+    if (!savedRoomId) {
+        throw new AppError("Saved messages are not set up yet", 409);
+    }
+
+    if (roomId === savedRoomId) {
+        throw new AppError("This is already in Saved messages", 400);
+    }
+
+    const existing = await findSavedCopy(savedRoomId, messageId);
+
+    if (!saved) {
+        if (existing) {
+            await removeMessage(existing.id);
+        }
+
+        return { savedRoomId, added: null, removedId: existing?.id ?? null };
+    }
+
+    if (existing) {
+        return { savedRoomId, added: null, removedId: null };
+    }
+
+    const original = await getActiveMessage(messageId, roomId);
+
+    try {
+        const added = await createMessage({
+            roomId: savedRoomId,
+            senderId: userId,
+            type: original.type as MessageType,
+            content: original.content,
+            fileUrl: original.fileUrl ?? undefined,
+            fileName: original.fileName ?? undefined,
+            fileSize: original.fileSize ?? undefined,
+            savedFromId: messageId,
+        });
+
+        return { savedRoomId, added: toMessageResponse(added), removedId: null };
+    } catch (error) {
+        //
+        // Another tap saved it a moment earlier
+        //
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            return { savedRoomId, added: null, removedId: null };
+        }
+
+        throw error;
+    }
+}
+
+//
+// "Delete for me": a deleted message disappears from this user's view only
+//
+export async function hideMessageService(messageId: string, roomId: string, userId: string) {
+    const message = await findMessage(messageId);
+
+    if (!message || message.roomId !== roomId) {
+        throw new AppError("Message not found", 404);
+    }
+
+    if (!message.isDeleted) {
+        throw new AppError("Only deleted messages can be removed for you", 400);
+    }
+
+    await hideMessageForUser(messageId, userId);
 }
 
 export async function toggleReactionService(

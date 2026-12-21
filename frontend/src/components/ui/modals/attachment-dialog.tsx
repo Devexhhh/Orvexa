@@ -7,6 +7,7 @@ import { formatFileSize } from "@/lib/utils/file";
 import { Button } from "../button";
 import { Input } from "../input";
 import Modal from "./modal";
+import { BorderBeam } from "../border-beam";
 
 export interface Attachment {
     file: File;
@@ -57,7 +58,7 @@ export default function AttachmentDialog({
         >
             <form onSubmit={handleSubmit}>
                 {isImage && (
-                    <div className="dotted mb-3 flex justify-center rounded-xl bg-muted p-3">
+                    <div className="relative mb-3 flex justify-center overflow-hidden rounded-xl border bg-muted p-3">
                         <Image
                             src={previewUrl}
                             alt={`Preview of ${file.name}`}
@@ -66,6 +67,8 @@ export default function AttachmentDialog({
                             unoptimized
                             className="h-auto max-h-72 w-auto max-w-full rounded-lg"
                         />
+                        {/* Draws the eye to what is about to be sent */}
+                        <BorderBeam size={90} duration={7} colorFrom="#e5383b" colorTo="#660708" />
                     </div>
                 )}
 
