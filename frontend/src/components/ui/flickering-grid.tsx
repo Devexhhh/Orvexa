@@ -140,6 +140,12 @@ export const FlickeringGrid: React.FC<FlickeringGridProps> = ({
       const animate = (time: number) => {
         if (!isInView || !gridParams) return
 
+        // A slow flicker looks the same at 12 frames a second, for far less work
+        if (time - lastTime < 80) {
+          animationFrameId = requestAnimationFrame(animate)
+          return
+        }
+
         const deltaTime = (time - lastTime) / 1000
         lastTime = time
 

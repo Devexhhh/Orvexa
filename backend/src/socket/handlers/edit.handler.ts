@@ -21,6 +21,7 @@ export async function handleEditMessage(
     await broadcastMessage(roomId, SocketEvent.MESSAGE_EDITED, {
         roomId,
         messageId,
+        driftId: message.driftId,
         content: message.content,
         editedAt: message.editedAt,
     });

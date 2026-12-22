@@ -16,6 +16,9 @@ export interface PersistMessageDTO {
     fileSize?: number;
     replyToId?: string;
     savedFromId?: string;
+    driftId?: string;
+    returnedFromId?: string;
+    isForwarded?: boolean;
 }
 
 //
@@ -55,6 +58,30 @@ export const messageInclude = {
                     username: true,
                 },
             },
+        },
+    },
+    // A message brought back from a Drift: where it came from
+    returnedFrom: {
+        select: {
+            id: true,
+            sender: {
+                select: {
+                    id: true,
+                    username: true,
+                },
+            },
+            drift: {
+                select: {
+                    id: true,
+                    title: true,
+                },
+            },
+        },
+    },
+    // On a Drift message: its copy in the main conversation, once returned
+    returnedAs: {
+        select: {
+            id: true,
         },
     },
 } satisfies Prisma.MessageInclude;

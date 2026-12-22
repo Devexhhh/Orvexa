@@ -426,6 +426,92 @@ async function main() {
         assert(renamed.username === "Renamed A" && renamed.avatar === avatar && !renamed.email, "B got the wrong profile");
         pass("profile changes reach others live; invalid ones are rejected");
 
+        // A forward carries the original's words, whatever the client sends
+        A.send("SEND_MESSAGE", { roomId, type: "TEXT", content: "not what it said", forwardOfId: toA.id, clientId: "f-1" });
+        const forwarded = await B.waitFor("MESSAGE_RECEIVED", (d) => d.clientId === "f-1");
+        assert(forwarded.isForwarded && forwarded.content === toA.content && !forwarded.replyToId, "forward did not copy the original");
+        A.send("SEND_MESSAGE", { roomId, type: "TEXT", content: "x", forwardOfId: "no-such-message" });
+        await A.waitFor("ERROR", (d) => /not found/i.test(d.message));
+        pass("forwarding copies the original message and is marked as forwarded");
+
+        //
+        // Drifts: a side conversation that leaves the main timeline alone
+        //
+        const living = `/api/rooms/${roomId}`;
+        const started = await A.api("POST", `${living}/drifts`, { originMessageId: toA.id, title: "Side topic" });
+        assert(started.status === 201, `could not start a Drift (${started.status})`);
+        const driftId = started.body.drift.id;
+        await B.waitFor("DRIFT_CREATED", (d) => d.id === driftId);
+        B.send("SEND_MESSAGE", { roomId, driftId, type: "TEXT", content: "only in the drift" });
+        const inDrift = await A.waitFor("MESSAGE_RECEIVED", (d) => d.driftId === driftId);
+        const mainIds = (await A.api("GET", `/api/messages/${roomId}/messages`)).body.messages.map((m: any) => m.id);
+        assert(!mainIds.includes(inDrift.id), "a Drift message leaked into the main timeline");
+        const driftIds = (await B.api("GET", `${living}/drifts/${driftId}/messages`)).body.messages.map((m: any) => m.id);
+        assert(driftIds.includes(inDrift.id), "the Drift does not list its own message");
+        B.send("SEND_MESSAGE", { roomId, driftId, replyToId: toA.id, type: "TEXT", content: "crossing over" });
+        await B.waitFor("ERROR", (d) => /same conversation/.test(d.message));
+        pass("a Drift keeps its own timeline, and replies cannot cross into it");
+
+        const back = await B.api("POST", `${living}/drifts/${driftId}/return`, { messageId: inDrift.id });
+        assert(back.status === 201 && back.body.message.returnedFromId === inDrift.id, "return to source failed");
+        await A.waitFor("DRIFT_RETURNED", (d) => d.sourceId === inDrift.id);
+        assert((await B.api("POST", `${living}/drifts/${driftId}/return`, { messageId: inDrift.id })).status === 409, "a message came back twice");
+        assert((await A.api("PATCH", `${living}/drifts/${driftId}`, { status: "SETTLED" })).status === 200, "creator could not settle");
+        B.send("SEND_MESSAGE", { roomId, driftId, type: "TEXT", content: "too late" });
+        await B.waitFor("ERROR", (d) => /settled/i.test(d.message));
+        pass("a Drift message returns to the main room once; a settled Drift takes no more");
+
+        //
+        // Relics: decisions, plans that become memories
+        //
+        const decision = await B.api("POST", `${living}/relics`, {
+            type: "DECISION",
+            title: "Pick one",
+            question: "Which?",
+            options: ["Left", "Right"],
+            messageIds: [toA.id],
+        });
+        assert(decision.status === 201, `could not make a Decision (${decision.status})`);
+        const relicId = decision.body.relic.id;
+        const [left] = decision.body.relic.metadata.options;
+        await A.waitFor("RELIC_CREATED", (d) => d.id === relicId);
+        assert((await A.api("POST", `${living}/relics`, { type: "DECISION", title: "x", options: ["only"] })).status === 400, "one-option decision accepted");
+        await A.api("POST", `${living}/relics/${relicId}/vote`, { optionId: left.id });
+        const decided = await A.api("POST", `${living}/relics/${relicId}/decide`, { optionId: left.id });
+        assert(decided.status === 200 && decided.body.relic.status === "COMPLETED", "decision was not confirmed");
+        assert((await B.api("POST", `${living}/relics/${relicId}/vote`, { optionId: left.id })).status >= 400, "voted after the decision");
+        assert((await A.api("POST", `${living}/relics/${relicId}/items`, { messageId: toA.id })).status === 409, "same message added twice");
+        pass("a Decision collects votes, closes once confirmed, and holds each message once");
+
+        const plan = (await A.api("POST", `${living}/relics`, { type: "PLAN", title: "Trip", place: "Hills", tasks: ["Book"] })).body.relic;
+        const taskId = plan.metadata.tasks[0].id;
+        await B.api("POST", `${living}/relics/${plan.id}/join`, { joined: true });
+        await B.api("PATCH", `${living}/relics/${plan.id}/tasks/${taskId}`, { done: true });
+        const memory = (await A.api("POST", `${living}/relics/${plan.id}/complete`)).body.relic;
+        assert(memory.type === "MEMORY" && memory.metadata.fromPlan && memory.metadata.participantIds.includes(B.userId), "the plan did not become a Memory");
+        pass("a Plan gathers people and tasks, then becomes a Memory");
+
+        //
+        // Pulse and Replay
+        //
+        B.send("SET_SIGNAL", { roomId, signal: "ENERGIZED" });
+        await A.waitFor("ROOM_SIGNAL_UPDATED", (d) => d.userId === B.userId && d.signal === "ENERGIZED");
+        const pulse = (await A.api("GET", `${living}/pulse`)).body.pulse;
+        assert(pulse.signals.some((s: any) => s.userId === B.userId), "the signal was not kept");
+        B.send("SET_SIGNAL", { roomId, signal: null });
+        await A.waitFor("ROOM_SIGNAL_UPDATED", (d) => d.userId === B.userId && d.signal === null);
+        pass("members share a short-lived signal with the room");
+
+        const replay = (await B.api("GET", `${living}/replay`)).body.replay;
+        const kinds = replay.chapters.flatMap((c: any) => c.moments.map((m: any) => m.type));
+        for (const kind of ["DRIFT_CREATED", "DRIFT_RETURNED", "DECISION_MADE", "RELIC_EVOLVED"]) {
+            assert(kinds.includes(kind), `Replay is missing ${kind}`);
+        }
+        const chapterKey = replay.chapters[0].key;
+        await A.api("PUT", `${living}/replay/chapters/${encodeURIComponent(chapterKey)}`, { title: "Our start" });
+        assert((await B.api("GET", `${living}/replay`)).body.replay.chapters[0].title === "Our start", "chapter rename was not shared");
+        pass("Replay tells the room's story, and anyone can rename a chapter");
+
         //
         // Group management
         //

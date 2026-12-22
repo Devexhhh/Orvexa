@@ -1,5 +1,6 @@
 "use client";
 
+import { timelineKey } from "@/lib/chat/timeline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
@@ -22,6 +23,7 @@ import { Button } from "../button";
 import AttachmentDialog, { Attachment } from "../modals/attachment-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { fade, spring } from "@/lib/motion";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 
 //
 // Large, and only needed once someone opens it
@@ -30,11 +32,25 @@ const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
 const TYPING_TIMEOUT_MS = 2000;
 
-export default function MessageInput({ roomId }: { roomId: string }) {
-    const text = useComposerStore((state) => state.drafts[roomId] ?? "");
-    const replyingTo = useComposerStore((state) => state.replyingTo[roomId]);
+//
+// `driftId`: writes inside that Drift instead of the main conversation
+//
+export default function MessageInput({
+    roomId,
+    driftId,
+    placeholder,
+}: {
+    roomId: string;
+    driftId?: string;
+    placeholder?: string;
+}) {
+    // Drafts and replies are kept per timeline
+    const key = timelineKey(roomId, driftId);
+    const text = useComposerStore((state) => state.drafts[key] ?? "");
+    const replyingTo = useComposerStore((state) => state.replyingTo[key]);
     const setDraft = useComposerStore((state) => state.setDraft);
     const setReplyingTo = useComposerStore((state) => state.setReplyingTo);
+    const touch = useCoarsePointer();
     const [emojiOpen, setEmojiOpen] = useState(false);
     const [attachment, setAttachment] = useState<Attachment | null>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -64,7 +80,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
     }, [replyingTo]);
 
     function handleChange(value: string) {
-        setDraft(roomId, value);
+        setDraft(key, value);
 
         if (!value.trim()) {
             stopTyping();
@@ -89,9 +105,9 @@ export default function MessageInput({ roomId }: { roomId: string }) {
 
         setSends((count) => count + 1);
 
-        sendMessage({ roomId, type: "TEXT", content, replyTo: replyingTo });
-        setDraft(roomId, "");
-        setReplyingTo(roomId, null);
+        sendMessage({ roomId, driftId, type: "TEXT", content, replyTo: replyingTo });
+        setDraft(key, "");
+        setReplyingTo(key, null);
         setEmojiOpen(false);
         stopTyping();
         inputRef.current?.focus();
@@ -126,6 +142,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
 
             sendMessage({
                 roomId,
+                driftId,
                 type: mimeType.startsWith("image/") ? "IMAGE" : "FILE",
                 content: caption || fileName,
                 fileUrl,
@@ -133,7 +150,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                 fileSize,
                 replyTo: replyingTo,
             });
-            setReplyingTo(roomId, null);
+            setReplyingTo(key, null);
 
             return true;
         } catch (error) {
@@ -165,8 +182,10 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                 >
                     <EmojiPicker
                         onEmojiClick={({ emoji }) => handleChange(text + emoji)}
-                        width={320}
-                        height={380}
+                        // Never wider or taller than what is free above the composer
+                        width="min(20rem, calc(100vw - 1.5rem))"
+                        height="min(23.75rem, calc(var(--app-height, 100dvh) - 5.5rem))"
+                        previewConfig={{ showPreview: !touch }}
                         theme={
                             (document.documentElement.classList.contains("dark")
                                 ? "dark"
@@ -199,7 +218,7 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                         : {messagePreview(replyingTo)}
                     </span>
                     <button
-                        onClick={() => setReplyingTo(roomId, null)}
+                        onClick={() => setReplyingTo(key, null)}
                         aria-label="Cancel reply"
                         className="rounded p-1 text-muted-foreground"
                     >
@@ -249,11 +268,14 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                     onKeyDown={(event) => {
                         //
                         // Enter sends, Shift+Enter adds a line; ignore
-                        // Enter while an IME is composing
+                        // Enter while an IME is composing. On-screen
+                        // keyboards have no Shift+Enter, so there Enter
+                        // adds a line and the button (or Ctrl+Enter) sends.
                         //
                         if (
                             event.key === "Enter" &&
                             !event.shiftKey &&
+                            (!touch || event.ctrlKey || event.metaKey) &&
                             !event.nativeEvent.isComposing
                         ) {
                             event.preventDefault();
@@ -269,15 +291,18 @@ export default function MessageInput({ roomId }: { roomId: string }) {
                         }
                     }}
                     rows={1}
+                    enterKeyHint={touch ? "enter" : "send"}
                     maxLength={4000}
-                    placeholder="Write a message"
+                    placeholder={placeholder ?? "Write a message"}
                     aria-label="Message"
-                    className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
+                    className="field-sizing-content max-h-[min(10rem,30dvh)] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
                 />
 
                 <Button
                     size="icon-lg"
                     onClick={handleSend}
+                    // Keeps the focus, so the on-screen keyboard stays open between messages
+                    onMouseDown={(event) => event.preventDefault()}
                     disabled={!text.trim()}
                     aria-label="Send"
                     className="transition-[scale,box-shadow] active:scale-90"

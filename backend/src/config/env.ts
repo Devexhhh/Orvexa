@@ -12,7 +12,8 @@ const envSchema = z.object({
 
     GOOGLE_CLIENT_ID: z.string().min(1),
     GOOGLE_CLIENT_SECRET: z.string().min(1),
-    GOOGLE_CALLBACK_URL: z.string().min(1),
+    // Defaults to this API's public address + /api/auth/google/callback
+    GOOGLE_CALLBACK_URL: z.string().optional(),
 
     //
     // Frontend origins allowed to call the API (CORS), comma-separated.
@@ -21,9 +22,11 @@ const envSchema = z.object({
     CLIENT_URLS: z.string().min(1).default("http://localhost:3001"),
 
     //
-    // Public address of this API, used in links to locally stored uploads
+    // Public address of this API, used in links to locally stored uploads.
+    // On Render it defaults to the address Render gives the service.
     //
     PUBLIC_API_URL: z.string().optional(),
+    RENDER_EXTERNAL_URL: z.string().optional(),
 
     //
     // Optional: without these, uploads are stored on local disk
@@ -50,8 +53,10 @@ const trimSlash = (url: string) => url.trim().replace(/\/+$/, "");
 export const clientUrls = env.CLIENT_URLS.split(",").map(trimSlash).filter(Boolean);
 export const primaryClientUrl = clientUrls[0];
 export const publicApiUrl = trimSlash(
-    env.PUBLIC_API_URL || `http://localhost:${env.PORT}`,
+    env.PUBLIC_API_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${env.PORT}`,
 );
+export const googleCallbackUrl =
+    env.GOOGLE_CALLBACK_URL || `${publicApiUrl}/api/auth/google/callback`;
 export const cloudinaryEnabled = Boolean(
     env.CLOUDINARY_CLOUD_NAME &&
     env.CLOUDINARY_API_KEY &&

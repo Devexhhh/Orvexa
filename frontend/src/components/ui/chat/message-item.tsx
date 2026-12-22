@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import {
     ArrowBendUpLeftIcon,
+    ArrowUDownLeftIcon,
     BookmarkSimpleIcon,
+    CopyIcon,
+    LinkIcon,
+    ShareFatIcon,
+    DiamondsFourIcon,
+    DotsSixVerticalIcon,
+    DotsThreeVerticalIcon,
+    GitBranchIcon,
     FileTextIcon,
     PencilSimpleIcon,
     SmileyIcon,
@@ -18,6 +26,8 @@ import { retryMessage } from "@/lib/chat/send-message";
 import { sendSocketEvent } from "@/lib/socket/socketClient";
 import { formatTime } from "@/lib/utils/date";
 import { formatFileSize } from "@/lib/utils/file";
+import { copyText } from "@/lib/utils/clipboard";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 import { useAuthStore } from "@/store/auth.store";
 import { useComposerStore } from "@/store/composer.store";
 import { useMessageStore } from "@/store/message.store";
@@ -27,7 +37,15 @@ import { Message } from "@/types/message";
 import { SocketEvent } from "@/types/socket";
 import Avatar from "../avatar";
 import ConfirmDialog from "../modals/confirm-dialog";
+import ForwardDialog from "../modals/forward-dialog";
 import { fade, spring } from "@/lib/motion";
+import { apiErrorMessage } from "@/lib/api/client";
+import { timelineKey } from "@/lib/chat/timeline";
+import { relicApi, returnToSource } from "@/services/living.service";
+import { useLivingStore, useRoomDrifts, useRoomRelics } from "@/store/living.store";
+import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../menu";
+import { DriftThreads, ReturnedFrom } from "../living/drift-threads";
+import { RelicGlyph } from "../living/relic-kinds";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
@@ -107,7 +125,7 @@ function MessageBody({
                         height={240}
                         unoptimized
                         onLoad={onMediaLoad}
-                        className="my-1 h-auto max-h-80 w-auto max-w-full rounded-lg"
+                        className="my-1 h-auto max-h-[min(20rem,60dvh)] w-auto max-w-full rounded-lg"
                     />
                 </a>
                 <Caption message={message} />
@@ -251,6 +269,7 @@ export default function MessageItem({
     const [picking, setPicking] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [confirmingHide, setConfirmingHide] = useState(false);
+    const [forwarding, setForwarding] = useState(false);
     const saved = useMessageStore((state) => !!state.saved[message.id]);
     const pickerRef = useRef<HTMLDivElement>(null);
 
@@ -270,6 +289,62 @@ export default function MessageItem({
 
     const savedRoomId = useSavedRoomId();
     const { id: messageId, roomId } = message;
+
+    //
+    // Living conversations: Drifts branch off main messages, any message
+    // can go into a Relic. Not in Saved messages, which is only yours.
+    //
+    const living = !room.isSaved;
+    // Swiping to reply is for touch; with a mouse, dragging selects text
+    const touch = useCoarsePointer();
+
+    // Text messages copy their words; photos and files copy their link
+    async function copy() {
+        const isText = message.type === "TEXT";
+
+        if (await copyText(isText ? message.content : (message.fileUrl ?? message.content))) {
+            toast.success(isText ? "Text copied" : "Link copied");
+        } else {
+            toast.error("Couldn't copy. Select the text and press Ctrl+C instead.");
+        }
+    }
+    const replyKey = timelineKey(roomId, message.driftId);
+    const roomDrifts = useRoomDrifts(roomId);
+    const roomRelics = useRoomRelics(roomId);
+    const drifts = useMemo(
+        () => (message.driftId ? [] : roomDrifts.filter((drift) => drift.originMessageId === messageId)),
+        [roomDrifts, message.driftId, messageId],
+    );
+    const openRelics = roomRelics.filter((relic) => relic.status !== "ARCHIVED");
+    const gripRef = useRef<HTMLSpanElement>(null);
+
+    // The grip starts a drag onto a Relic, not the swipe-to-reply
+    useEffect(() => {
+        const grip = gripRef.current;
+        const stop = (event: PointerEvent) => event.stopPropagation();
+
+        grip?.addEventListener("pointerdown", stop);
+
+        return () => grip?.removeEventListener("pointerdown", stop);
+    });
+
+    async function sendBack() {
+        try {
+            await returnToSource(roomId, message.driftId!, messageId);
+            toast.success("Sent back to the main conversation");
+        } catch (error) {
+            toast.error(apiErrorMessage(error, "It could not be sent back"));
+        }
+    }
+
+    async function addToRelic(relicId: string, title: string) {
+        try {
+            await relicApi.addItem(roomId, relicId, messageId);
+            toast.success(`Added to ${title}`);
+        } catch (error) {
+            toast.error(apiErrorMessage(error, "It could not be added"));
+        }
+    }
     const isOwn = message.senderId === currentUserId;
     const canAct = !message.isDeleted && !message.pending && !editing;
 
@@ -346,17 +421,17 @@ export default function MessageItem({
         }
     }
 
-    const actionsClass = `flex items-center self-center opacity-0 transition-[opacity,translate] duration-200 ease-out group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 pointer-coarse:w-full pointer-coarse:translate-x-0 ${isOwn ? "translate-x-2" : "-translate-x-2"} pointer-coarse:opacity-100 ${isOwn ? "pointer-coarse:flex-row-reverse" : "pointer-coarse:pl-10"} ${tapped ? "" : "pointer-coarse:hidden"}`;
+    const actionsClass = `flex items-center self-center opacity-0 @max-lg:pointer-fine:pointer-events-none @max-lg:pointer-fine:group-hover:pointer-events-auto @max-lg:pointer-fine:group-focus-within:pointer-events-auto @max-lg:pointer-fine:absolute @max-lg:pointer-fine:-top-7 @max-lg:pointer-fine:z-10 @max-lg:pointer-fine:rounded-lg @max-lg:pointer-fine:bg-sheet @max-lg:pointer-fine:shadow-md @max-lg:pointer-fine:ring-1 @max-lg:pointer-fine:ring-border ${isOwn ? "@max-lg:pointer-fine:right-0" : "@max-lg:pointer-fine:left-10"} transition-[opacity,translate] duration-200 ease-out group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 pointer-coarse:w-full pointer-coarse:translate-x-0 ${isOwn ? "translate-x-2" : "-translate-x-2"} pointer-coarse:opacity-100 ${isOwn ? "pointer-coarse:flex-row-reverse" : "pointer-coarse:pl-10"} ${tapped ? "" : "pointer-coarse:hidden"}`;
 
     const actionClass =
-        "rounded-md p-1.5 text-muted-foreground transition-[color,background-color,scale] duration-150 hover:scale-110 hover:bg-card hover:text-foreground active:scale-95";
+        "rounded-md p-1.5 text-muted-foreground pointer-coarse:p-2.5 transition-[color,background-color,scale] duration-150 hover:scale-110 hover:bg-card hover:text-foreground active:scale-95";
 
     return (
         <motion.div
             initial={fresh ? { opacity: 0, y: 14, scale: 0.96 } : false}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={spring}
-            drag={canAct ? "x" : false}
+            drag={canAct && touch ? "x" : false}
             dragDirectionLock
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={{ left: 0, right: 0.5 }}
@@ -364,7 +439,7 @@ export default function MessageItem({
             onDragEnd={(_, info) => {
                 if (info.offset.x > SWIPE_REPLY_PX) {
                     navigator.vibrate?.(10);
-                    setReplyingTo(roomId, message);
+                    setReplyingTo(replyKey, message);
                 }
             }}
             style={{ x: dragX, transformOrigin: isOwn ? "100% 100%" : "0% 100%" }}
@@ -391,7 +466,7 @@ export default function MessageItem({
             )}
 
             <div
-                className={`flex max-w-[85%] min-w-0 flex-col sm:max-w-[75%] lg:max-w-[min(65%,42rem)] ${isOwn ? "items-end" : "items-start"}`}
+                className={`flex max-w-[85%] min-w-0 flex-col @xl:max-w-[75%] @3xl:max-w-[min(65%,42rem)] ${isOwn ? "items-end" : "items-start"}`}
             >
                 {startsBlock && (
                     <div className="mb-1 flex items-baseline gap-2 text-xs">
@@ -411,8 +486,16 @@ export default function MessageItem({
 
                 <div
                     onClick={() => setTapped((value) => !value)}
-                    className={`max-w-full rounded-2xl px-3 py-1.5 text-sm transition-shadow duration-200 hover:shadow-md ${isOwn ? "rounded-br-md bg-linear-to-br from-primary to-[color-mix(in_oklab,var(--primary),var(--primary-deep)_45%)] text-primary-foreground shadow-sm shadow-primary/25" : "rounded-bl-md bg-card/90 shadow-xs ring-1 ring-border/60"} ${message.pending ? "opacity-60" : ""}`}
+                    className={`max-w-full rounded-2xl px-3 py-1.5 text-sm transition-shadow duration-200 hover:shadow-md ${message.returnedFrom ? "outline-1 outline-offset-2 outline-primary/45 outline-dashed" : ""} ${isOwn ? "rounded-br-md bg-linear-to-br from-primary to-[color-mix(in_oklab,var(--primary),var(--primary-deep)_45%)] text-primary-foreground shadow-sm shadow-primary/25 selection:bg-primary-foreground/35 selection:text-primary-foreground" : "rounded-bl-md bg-card/90 shadow-xs ring-1 ring-border/60"} ${message.pending ? "opacity-60" : ""}`}
                 >
+                    {message.isForwarded && (
+                        <span className={`mb-0.5 flex items-center gap-1 text-xs italic ${isOwn ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
+                            <ShareFatIcon size={12} weight="fill" />
+                            Forwarded
+                        </span>
+                    )}
+                    <ReturnedFrom message={message} isOwn={isOwn} />
+
                     {message.replyTo && (
                         <div
                             className="mt-0.5 mb-1.5 rounded-lg border-l-3 bg-popover px-2.5 py-1 text-xs text-foreground"
@@ -494,6 +577,15 @@ export default function MessageItem({
                     </div>
                 )}
 
+                {living && <DriftThreads drifts={drifts} isOwn={isOwn} />}
+
+                {message.returnedAs && (
+                    <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                        <ArrowUDownLeftIcon size={12} />
+                        Sent back to the main conversation
+                    </span>
+                )}
+
                 <AnimatePresence>
                     {picking && (
                         <motion.div
@@ -515,7 +607,7 @@ export default function MessageItem({
                                     transition={{ ...spring, delay: index * 0.025 }}
                                     onClick={() => react(emoji)}
                                     aria-label={`React with ${emoji}`}
-                                    className="rounded-full p-1.5 text-lg"
+                                    className="rounded-full p-1.5 text-lg pointer-coarse:px-2 pointer-coarse:py-2"
                                 >
                                     {emoji}
                                 </motion.button>
@@ -562,7 +654,7 @@ export default function MessageItem({
                         <SmileyIcon size={17} />
                     </button>
                     <button
-                        onClick={() => setReplyingTo(roomId, message)}
+                        onClick={() => setReplyingTo(replyKey, message)}
                         aria-label="Reply"
                         title="Reply"
                         className={actionClass}
@@ -608,6 +700,79 @@ export default function MessageItem({
                             <TrashIcon size={17} />
                         </button>
                     )}
+                    <Menu>
+                        <MenuTrigger aria-label="More" title="More" className={actionClass}>
+                            <DotsThreeVerticalIcon size={17} weight="bold" />
+                        </MenuTrigger>
+                        <MenuPopup align={isOwn ? "end" : "start"} className="min-w-52">
+                            <MenuItem onClick={copy}>
+                                {message.type === "TEXT" ? <CopyIcon /> : <LinkIcon />}
+                                {message.type === "TEXT" ? "Copy text" : "Copy link"}
+                            </MenuItem>
+                            <MenuItem onClick={() => setForwarding(true)}>
+                                <ShareFatIcon />
+                                Forward
+                            </MenuItem>
+                            {living && <MenuSeparator />}
+                            {living && !message.driftId && (
+                                <MenuItem onClick={() => useLivingStore.getState().startDrift(message)}>
+                                    <GitBranchIcon />
+                                    Start a Drift
+                                </MenuItem>
+                            )}
+                            {message.driftId && !message.returnedAs && (
+                                <MenuItem onClick={sendBack}>
+                                    <ArrowUDownLeftIcon />
+                                    Return to source
+                                </MenuItem>
+                            )}
+                            {living && (
+                                <MenuItem
+                                    onClick={() =>
+                                        useLivingStore.getState().startRelic({ roomId, messageIds: [messageId] })
+                                    }
+                                >
+                                    <DiamondsFourIcon />
+                                    Make a Relic
+                                </MenuItem>
+                            )}
+                            {living && openRelics.length > 0 && (
+                                <>
+                                    <MenuSeparator />
+                                    <MenuGroup>
+                                        <MenuGroupLabel>Add to a Relic</MenuGroupLabel>
+                                        {openRelics.map((relic) => (
+                                            <MenuItem
+                                                key={relic.id}
+                                                disabled={relic.items.some((item) => item.message.id === messageId)}
+                                                onClick={() => addToRelic(relic.id, relic.title)}
+                                            >
+                                                <RelicGlyph type={relic.type} size={18} />
+                                                <span className="truncate font-serif italic">{relic.title}</span>
+                                            </MenuItem>
+                                        ))}
+                                    </MenuGroup>
+                                </>
+                            )}
+                        </MenuPopup>
+                    </Menu>
+                    {living && (
+                        <span
+                            ref={gripRef}
+                            draggable
+                            onDragStart={(event) => {
+                                event.dataTransfer.setData("text/x-orvexa-message", messageId);
+                                event.dataTransfer.effectAllowed = "copy";
+                                useLivingStore.getState().setDragging(message);
+                            }}
+                            onDragEnd={() => useLivingStore.getState().setDragging(null)}
+                            aria-hidden
+                            title="Drag onto a Relic"
+                            className={`${actionClass} cursor-grab active:cursor-grabbing pointer-coarse:hidden`}
+                        >
+                            <DotsSixVerticalIcon size={17} weight="bold" />
+                        </span>
+                    )}
                 </div>
             )}
 
@@ -624,6 +789,7 @@ export default function MessageItem({
                 </div>
             )}
 
+            {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
             {confirmingHide && (
                 <ConfirmDialog
                     title="Delete for me?"

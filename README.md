@@ -82,20 +82,7 @@ Permissions are checked in the services, so HTTP and WebSocket requests follow t
 
 ## Deploy
 
-**Backend on Render.** Create a PostgreSQL database, a Key Value (Redis) instance, and a Docker web service with the root directory `backend`. Set the variables from `backend/.env.example`:
-
-- `CLIENT_URLS`: the Vercel address
-- `GOOGLE_CALLBACK_URL`: `https://<render-address>/api/auth/google/callback`, also added to the Google OAuth client
-- the three Cloudinary variables; Render's disk is cleared on every deploy, so local uploads would be lost
-
-Migrations are applied when the container starts.
-
-**Frontend on Vercel.** Import the repository with the root directory `frontend` and set:
-
-- `NEXT_PUBLIC_API_URL`: `https://<render-address>`
-- `NEXT_PUBLIC_WS_URL`: `wss://<render-address>/ws`
-
-These two are read at build time, so redeploy after changing them.
+The frontend runs on Vercel and the backend on Render, from [`render.yaml`](render.yaml). [DEPLOYMENT.md](DEPLOYMENT.md) has the steps.
 
 ## Interface components
 

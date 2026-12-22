@@ -41,7 +41,7 @@ export default function ChatBackdrop() {
     return (
         <FlickeringGrid
             aria-hidden
-            className="pointer-events-none absolute inset-0 mask-[linear-gradient(to_bottom,black_25%,transparent_95%)]"
+            className="pointer-events-none absolute inset-0 overflow-hidden mask-[linear-gradient(to_bottom,black_25%,transparent_95%)]"
             color={color}
             squareSize={3}
             gridGap={15}

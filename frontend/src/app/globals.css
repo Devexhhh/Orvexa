@@ -231,6 +231,7 @@ html.dark[data-accent="grey"] {
     --font-sans: var(--font-ui), system-ui, sans-serif;
     --font-heading: var(--font-ui), system-ui, sans-serif;
     --font-dots: var(--font-doto), var(--font-ui), sans-serif;
+    --font-serif: var(--font-serif-ui), Georgia, serif;
 
     --color-background: var(--background);
     --color-sheet: var(--sheet);
@@ -312,6 +313,12 @@ html.dark[data-accent="grey"] {
         border-color: var(--border);
     }
 
+    /* Selected text takes the theme colour rather than the browser's blue */
+    ::selection {
+        background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+        color: inherit;
+    }
+
     html,
     body {
         height: 100%;
@@ -319,6 +326,9 @@ html.dark[data-accent="grey"] {
 
     body {
         overflow: hidden;
+        /* No pull-to-refresh or rubber band around the app */
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
         background: var(--background);
         color: var(--foreground);
         line-height: 1.45;
@@ -326,6 +336,8 @@ html.dark[data-accent="grey"] {
 
     button:not(:disabled) {
         cursor: pointer;
+        /* No double-tap zoom delay */
+        touch-action: manipulation;
     }
 
     :focus-visible {

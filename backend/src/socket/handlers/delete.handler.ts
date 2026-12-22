@@ -31,6 +31,7 @@ export async function handleDeleteMessage(
     await broadcastMessage(roomId, SocketEvent.MESSAGE_DELETED, {
         roomId,
         messageId,
+        driftId: result.message.driftId,
         content: result.message.content,
         deletedAt: result.message.deletedAt,
     });

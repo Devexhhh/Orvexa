@@ -9,6 +9,8 @@ const DELETED_MESSAGE_TEXT = "This message was deleted";
 function unreadWhere(roomId: string, userId: string) {
     return {
         roomId,
+        // Drifts are read in their own panel
+        driftId: null,
         isDeleted: false,
         senderId: {
             not: userId,
@@ -36,15 +38,20 @@ export async function findMessage(messageId: string) {
     });
 }
 
+//
+// One timeline: the room's main conversation, or one of its Drifts
+//
 export async function getRoomMessages(
     roomId: string,
     userId: string,
     limit: number,
     cursor?: string,
+    driftId: string | null = null,
 ) {
     return prisma.message.findMany({
         where: {
             roomId,
+            driftId,
             // Messages this user removed for themselves
             hiddenBy: {
                 none: {
@@ -265,6 +272,7 @@ export async function searchRoomMessages(roomId: string, userId: string, query: 
     return prisma.message.findMany({
         where: {
             roomId,
+            driftId: null,
             isDeleted: false,
             content: { contains: query, mode: "insensitive" },
             hiddenBy: { none: { userId } },

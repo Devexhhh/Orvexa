@@ -37,6 +37,19 @@ export interface Message {
 
     // Set on a copy kept in Saved messages: the original's id
     savedFromId?: string | null;
+    // Sent on from another conversation
+    isForwarded?: boolean;
+
+    // Written inside this Drift (not the main conversation)
+    driftId?: string | null;
+    // Brought back to the main conversation from a Drift
+    returnedFrom?: {
+        id: string;
+        sender: { id: string; username: string };
+        drift: { id: string; title: string } | null;
+    } | null;
+    // On a Drift message that was brought back: the copy's id
+    returnedAs?: { id: string } | null;
     reactions: Reaction[];
     readBy: string[];
 

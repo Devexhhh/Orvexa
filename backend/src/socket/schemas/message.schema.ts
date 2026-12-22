@@ -11,6 +11,10 @@ export const sendMessageSchema = z.object({
     fileName: z.string().max(255).optional(),
     fileSize: z.number().int().nonnegative().optional(),
     replyToId: z.string().min(1).optional(),
+    // Written inside a Drift of this room
+    driftId: z.string().min(1).optional(),
+    // Forwards this message; its content is copied on the server
+    forwardOfId: z.string().min(1).optional(),
 
     //
     // Chosen by the sender and echoed back, so their UI can match
