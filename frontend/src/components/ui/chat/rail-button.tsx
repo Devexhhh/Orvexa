@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../tooltip";
 import { motion } from "motion/react";
@@ -19,6 +20,8 @@ export default function RailButton({
     children,
     ...props
 }: RailButtonProps) {
+    const column = useMediaQuery("(min-width: 48rem)");
+
     return (
         <Tooltip>
             <TooltipTrigger
@@ -48,7 +51,7 @@ export default function RailButton({
                     <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive" />
                 )}
             </TooltipTrigger>
-            <TooltipPopup side="right">{label}</TooltipPopup>
+            <TooltipPopup side={column ? "right" : "top"}>{label}</TooltipPopup>
         </Tooltip>
     );
 }
