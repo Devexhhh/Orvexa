@@ -1,11 +1,12 @@
 import "./globals.css";
 import { applyAccentScript } from "@/lib/theme/accent-script";
 import type { Metadata, Viewport } from "next";
-import { Doto, Instrument_Sans } from "next/font/google";
+import { Doto, Instrument_Sans, Instrument_Serif } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/providers/auth-provider";
 import SocketProvider from "@/providers/socket-provider";
 import MotionProvider from "@/components/motion-provider";
+import TitleTooltips from "@/components/ui/title-tooltips";
 
 //
 // Interface and messages
@@ -13,6 +14,16 @@ import MotionProvider from "@/components/motion-provider";
 const instrument = Instrument_Sans({
     subsets: ["latin"],
     variable: "--font-ui",
+});
+
+//
+// Names of living things: Drifts, Relics, Replay chapters
+//
+const serif = Instrument_Serif({
+    subsets: ["latin"],
+    weight: "400",
+    style: ["normal", "italic"],
+    variable: "--font-serif-ui",
 });
 
 //
@@ -40,6 +51,8 @@ export const viewport: Viewport = {
     width: "device-width",
     initialScale: 1,
     viewportFit: "cover",
+    // Android: the on-screen keyboard shrinks the page, so the composer stays above it
+    interactiveWidget: "resizes-content",
     themeColor: [
         { media: "(prefers-color-scheme: dark)", color: "#0b090a" },
         { media: "(prefers-color-scheme: light)", color: "#f1e7c6" },
@@ -59,7 +72,7 @@ export default function RootLayout({
     return (
         <html
             lang="en"
-            className={`${instrument.variable} ${doto.variable}`}
+            className={`${instrument.variable} ${serif.variable} ${doto.variable}`}
             suppressHydrationWarning
         >
             <head>
@@ -71,6 +84,7 @@ export default function RootLayout({
                         <SocketProvider>{children}</SocketProvider>
                     </AuthProvider>
                 </MotionProvider>
+                <TitleTooltips />
                 <Toaster
                     position="top-center"
                     toastOptions={{

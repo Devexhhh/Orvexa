@@ -42,12 +42,38 @@ export async function notifyNewMessage(message: MessageResponse) {
         return;
     }
 
-    const title = room.isDirect
+    let recipients = room.members.map(({ userId }) => userId);
+    let title = room.isDirect
         ? message.sender.username
         : `${message.sender.username} in ${room.name}`;
 
+    if (message.driftId) {
+        const drift = await prisma.drift.findUnique({
+            where: { id: message.driftId },
+            select: {
+                title: true,
+                creatorId: true,
+                originMessage: { select: { senderId: true } },
+                messages: { distinct: ["senderId"], select: { senderId: true } },
+            },
+        });
+
+        if (!drift) {
+            return;
+        }
+
+        const involved = new Set([
+            drift.creatorId,
+            drift.originMessage.senderId,
+            ...drift.messages.map((entry) => entry.senderId),
+        ]);
+
+        recipients = recipients.filter((userId) => involved.has(userId));
+        title = `${message.sender.username} in Drift: ${drift.title}`;
+    }
+
     await Promise.all(
-        room.members.map(({ userId }) =>
+        recipients.map((userId) =>
             notify({
                 userId,
                 type: NotificationType.MESSAGE,

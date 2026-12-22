@@ -12,6 +12,7 @@ import { handleToggleReaction } from "../handlers/reaction.handler";
 import { handleRoomMessageSeen } from "../handlers/roomMessageSeen.handler";
 import { handleHideMessage, handleSaveMessage } from "../handlers/saved.handler";
 import { handlePresenceStatus } from "../handlers/status.handler";
+import { handleSetSignal } from "../handlers/pulse.handler";
 
 export const eventHandlers: Partial<Record<SocketEvent, EventHandler>> = {
     [SocketEvent.SEND_MESSAGE]: handleSendMessage,
@@ -25,4 +26,5 @@ export const eventHandlers: Partial<Record<SocketEvent, EventHandler>> = {
     [SocketEvent.SAVE_MESSAGE]: handleSaveMessage,
     [SocketEvent.HIDE_MESSAGE]: handleHideMessage,
     [SocketEvent.PRESENCE_STATUS]: handlePresenceStatus,
+    [SocketEvent.SET_SIGNAL]: handleSetSignal,
 };

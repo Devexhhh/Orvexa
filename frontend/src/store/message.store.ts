@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { PublicProfile } from "@/services/user.service";
 import { Message, ReplyPreview } from "@/types/message";
+import { timelineKey } from "@/lib/chat/timeline";
 
 interface MessageState {
     messages: Record<string, Message[]>;
@@ -108,14 +109,14 @@ export const useMessageStore = create<MessageState>((set) => {
             }),
 
         addMessage: (message) =>
-            updateRoom(message.roomId, (messages) => [...messages, message]),
+            updateRoom(timelineKey(message.roomId, message.driftId), (messages) => [...messages, message]),
 
         //
         // A saved message from the server. If we sent it, it replaces
         // the pending copy with the same clientId.
         //
         receiveMessage: (incoming) =>
-            updateRoom(incoming.roomId, (messages) => {
+            updateRoom(timelineKey(incoming.roomId, incoming.driftId), (messages) => {
                 if (messages.some((message) => message.id === incoming.id)) {
                     return messages;
                 }

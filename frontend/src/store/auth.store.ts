@@ -1,3 +1,4 @@
+import { useLivingStore } from "./living.store";
 import { create } from "zustand";
 import { isAxiosError } from "axios";
 import { api } from "@/lib/api/client";
@@ -63,6 +64,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         useMessageStore.getState().reset();
         useNotificationStore.getState().reset();
         useComposerStore.getState().reset();
+        useLivingStore.getState().reset();
         set({ status: "signed-out", token: null, user: null });
     },
 }));

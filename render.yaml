@@ -1,0 +1,55 @@
+# Render Blueprint for the Orvexa API (free plan).
+# Dashboard -> New -> Blueprint -> pick this repository. Render reads this file.
+#
+# What it creates:
+#   orvexa-api    the backend, built from backend/Dockerfile
+#   orvexa-redis  Key Value (Redis-compatible): presence, signals, events
+#
+# PostgreSQL is NOT created here: Render deletes free databases after 30 days.
+# Use a free Neon database and paste its address into DATABASE_URL.
+# DEPLOYMENT.md has the whole walkthrough.
+services:
+  - type: web
+    name: orvexa-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    # The Dockerfile and its build context are both here
+    rootDir: backend
+    # Migrations are applied each time the container starts
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Neon's direct address (connection pooling off)
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: orvexa-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URLS
+        sync: false # the Vercel address, e.g. https://orvexa.vercel.app (no trailing slash)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Photos and files. Render's own disk is wiped on every restart.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # GOOGLE_CALLBACK_URL and PUBLIC_API_URL come from the address Render
+      # gives the service; set them only when using a custom domain.
+
+  # One free Key Value is allowed per Render workspace. If another project
+  # already uses it, see "Redis" in DEPLOYMENT.md.
+  - type: keyvalue
+    name: orvexa-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # reachable only from this workspace

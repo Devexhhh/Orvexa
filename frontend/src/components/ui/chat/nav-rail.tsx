@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
     BookmarkSimpleIcon,
+    BookOpenTextIcon,
     ChatsCircleIcon,
     PaletteIcon,
     SignOutIcon,
@@ -18,6 +19,7 @@ import { DotmSquare3 } from "../dotm-square-3";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../menu";
 import AccountDialog from "../modals/account-dialog";
 import ConfirmDialog from "../modals/confirm-dialog";
+import GuideDialog, { markGuideSeen, useGuideSeen } from "../guide/guide-dialog";
 import NotificationBell from "./notification-bell";
 import RailButton, { railButtonClass } from "./rail-button";
 
@@ -32,14 +34,15 @@ export default function NavRail() {
     const openRoom = useRoomStore((state) => state.openRoom);
     const savedRoomId = useSavedRoomId();
     const activeRoom = useActiveRoom();
-    const [dialog, setDialog] = useState<"account" | "sign-out" | null>(null);
+    const [dialog, setDialog] = useState<"account" | "sign-out" | "guide" | null>(null);
+    const guideSeen = useGuideSeen();
 
     return (
         <nav
             aria-label="Main"
-            className={`shrink-0 items-center justify-around gap-1.5 border-t bg-background/80 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:flex md:bg-transparent md:pb-3 md:backdrop-blur-none md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 ${activeRoom ? "hidden" : "flex"}`}
+            className={`shrink-0 items-center justify-around gap-1.5 border-t bg-background/80 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:flex md:bg-transparent md:pb-3 md:backdrop-blur-none md:w-15 md:flex-col md:justify-start md:border-0 md:py-3 md:max-h-screen [@media(max-height:26rem)]:md:gap-0 [@media(max-height:26rem)]:md:py-1 ${activeRoom ? "hidden" : "flex"}`}
         >
-            <span aria-hidden className="mb-3 hidden md:block">
+            <span aria-hidden className="mb-3 hidden md:block [@media(max-height:26rem)]:md:hidden">
                 <DotmSquare3
                     size={30}
                     dotSize={4}
@@ -85,6 +88,17 @@ export default function NavRail() {
 
             <AnimatedThemeToggler className={railButtonClass} title="Switch theme" />
 
+            <RailButton
+                label="Guide"
+                badge={!guideSeen}
+                onClick={() => {
+                    markGuideSeen();
+                    setDialog("guide");
+                }}
+            >
+                <BookOpenTextIcon weight={dialog === "guide" ? "fill" : "regular"} />
+            </RailButton>
+
             {user && (
                 <Menu>
                     <MenuTrigger
@@ -120,6 +134,7 @@ export default function NavRail() {
             {user && dialog === "account" && (
                 <AccountDialog user={user} onClose={() => setDialog(null)} />
             )}
+            {dialog === "guide" && <GuideDialog onClose={() => setDialog(null)} />}
             {dialog === "sign-out" && (
                 <ConfirmDialog
                     title="Sign out of Orvexa?"

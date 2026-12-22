@@ -2,6 +2,7 @@ import { Prisma } from "@database/generated";
 import { AppError } from "@shared/errors/AppError";
 import { deleteMessageNotificationsService } from "@modules/notifications/notification.service";
 import { isTrustedFileUrl } from "@modules/uploads/storage.service";
+import { isRoomMemberService } from "@modules/rooms/room.service";
 import {
     createMessage,
     findMessage,
@@ -66,7 +67,12 @@ export async function createMessageService(data: PersistMessageDTO) {
     }
 
     if (data.replyToId) {
-        await getActiveMessage(data.replyToId, data.roomId);
+        const quoted = await getActiveMessage(data.replyToId, data.roomId);
+
+        // A reply stays in the timeline it was written in
+        if ((quoted.driftId ?? null) !== (data.driftId ?? null)) {
+            throw new AppError("You can only reply to a message in the same conversation", 400);
+        }
     }
 
     return toMessageResponse(
@@ -78,13 +84,39 @@ export async function createMessageService(data: PersistMessageDTO) {
     );
 }
 
+//
+// What a forwarded copy carries over: the original's content, never
+// whatever the client claims it said. The sender must be able to read it.
+//
+export async function forwardedContentService(messageId: string, userId: string) {
+    const original = await findMessage(messageId);
+
+    if (!original || !(await isRoomMemberService(original.roomId, userId))) {
+        throw new AppError("Message not found", 404);
+    }
+
+    if (original.isDeleted) {
+        throw new AppError("This message was deleted", 400);
+    }
+
+    return {
+        type: original.type as MessageType,
+        content: original.content,
+        fileUrl: original.fileUrl ?? undefined,
+        fileName: original.fileName ?? undefined,
+        fileSize: original.fileSize ?? undefined,
+        isForwarded: true,
+    };
+}
+
 export async function getRoomMessagesService(
     roomId: string,
     userId: string,
     limit: number,
     cursor?: string,
+    driftId: string | null = null,
 ) {
-    const messages = await getRoomMessages(roomId, userId, limit, cursor);
+    const messages = await getRoomMessages(roomId, userId, limit, cursor, driftId);
     const savedRoomId = await findSavedRoomId(userId);
 
     //
@@ -230,9 +262,12 @@ export async function toggleReactionService(
     userId: string,
     emoji: string,
 ) {
-    await getActiveMessage(messageId, roomId);
+    const message = await getActiveMessage(messageId, roomId);
 
-    return groupReactions(await toggleReaction(messageId, userId, emoji));
+    return {
+        driftId: message.driftId,
+        reactions: groupReactions(await toggleReaction(messageId, userId, emoji)),
+    };
 }
 
 export async function searchRoomMessagesService(

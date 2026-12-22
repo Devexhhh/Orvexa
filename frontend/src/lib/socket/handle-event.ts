@@ -8,6 +8,9 @@ import { usePresenceStore } from "@/store/presence.store";
 import { useRoomStore } from "@/store/room.store";
 import { useTypingStore } from "@/store/typing.store";
 import { SocketEvent } from "@/types/socket";
+import { timelineKey } from "@/lib/chat/timeline";
+import { useLivingStore } from "@/store/living.store";
+import { pulseBus } from "@/lib/living/pulse-bus";
 
 //
 // Is the user looking at this room right now?
@@ -32,14 +35,26 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
     const presence = usePresenceStore.getState();
     const notifications = useNotificationStore.getState();
     const currentUserId = useAuthStore.getState().user?.id;
+    const living = useLivingStore.getState();
+    // The main conversation, or the Drift a message belongs to
+    const key = data?.roomId ? timelineKey(data.roomId, data.driftId) : "";
 
     switch (event) {
         case SocketEvent.MESSAGE_RECEIVED:
+            messages.receiveMessage(data);
+            pulseBus.emit(data.roomId, "message", data.senderId);
+
+            // Drift messages are read in their own panel
+            if (data.driftId) {
+                living.noteDriftMessage(data.roomId, data.driftId, data.senderId, data.createdAt);
+                typing.removeTypingUser(data.roomId, data.senderId);
+                break;
+            }
+
             if (data.senderId !== currentUserId && !isViewing(data.roomId)) {
                 rooms.incrementUnread(data.roomId);
             }
 
-            messages.receiveMessage(data);
             rooms.setLastMessage(data.roomId, data);
 
             if (data.savedFromId) {
@@ -49,7 +64,7 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
             break;
 
         case SocketEvent.MESSAGE_EDITED:
-            messages.editMessage(data.roomId, data.messageId, data.content);
+            messages.editMessage(key, data.messageId, data.content);
             rooms.patchLastMessage(data.roomId, data.messageId, {
                 content: data.content,
             });
@@ -57,7 +72,7 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
 
         case SocketEvent.MESSAGE_DELETED:
             notifications.removeForMessage(data.messageId);
-            messages.deleteMessage(data.roomId, data.messageId, data.content);
+            messages.deleteMessage(key, data.messageId, data.content);
             rooms.patchLastMessage(data.roomId, data.messageId, {
                 content: data.content,
                 isDeleted: true,
@@ -82,9 +97,43 @@ export function handleSocketEvent(event: SocketEvent, data: any) {
         }
 
         case SocketEvent.MESSAGE_REACTIONS_UPDATED:
-            messages.patchMessage(data.roomId, data.messageId, {
+            messages.patchMessage(key, data.messageId, {
                 reactions: data.reactions,
             });
+            pulseBus.emit(data.roomId, "reaction");
+            break;
+
+        case SocketEvent.DRIFT_CREATED:
+            living.upsertDrift(data);
+            pulseBus.emit(data.roomId, "drift");
+            break;
+
+        case SocketEvent.DRIFT_UPDATED:
+            living.upsertDrift(data);
+            break;
+
+        case SocketEvent.DRIFT_RETURNED:
+            messages.patchMessage(timelineKey(data.roomId, data.driftId), data.sourceId, {
+                returnedAs: { id: data.messageId },
+            });
+            break;
+
+        case SocketEvent.RELIC_CREATED:
+            living.upsertRelic(data);
+            pulseBus.emit(data.roomId, "landmark");
+            break;
+
+        case SocketEvent.RELIC_UPDATED:
+            living.upsertRelic(data);
+            break;
+
+        case SocketEvent.ROOM_SIGNAL_UPDATED:
+            living.setSignal(data.roomId, data.userId, data.signal, data.expiresAt);
+            pulseBus.emit(data.roomId, "signal", data.userId);
+            break;
+
+        case SocketEvent.ROOM_PULSE_UPDATED:
+            living.setMood(data.roomId, data.mood, data.energy);
             break;
 
         case SocketEvent.ROOM_MESSAGE_SEEN:

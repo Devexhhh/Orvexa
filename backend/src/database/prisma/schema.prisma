@@ -14,20 +14,26 @@ datasource db {
 }
 
 model User {
-  id            String            @id @default(cuid())
-  googleId      String            @unique
-  email         String            @unique
-  username      String
-  avatar        String?
-  createdAt     DateTime          @default(now())
-  messages      Message[]
-  roomMembers   RoomMember[]
-  messageReads  MessageRead[]
-  lastSeen      DateTime?
-  notifications Notification[]
-  reactions     MessageReaction[]
+  id             String            @id @default(cuid())
+  googleId       String            @unique
+  email          String            @unique
+  username       String
+  avatar         String?
+  createdAt      DateTime          @default(now())
+  messages       Message[]
+  roomMembers    RoomMember[]
+  messageReads   MessageRead[]
+  lastSeen       DateTime?
+  notifications  Notification[]
+  reactions      MessageReaction[]
   hiddenMessages MessageHidden[]
-  savedRoom     Room?
+  savedRoom      Room?
+  drifts         Drift[]
+  relics         Relic[]
+  relicItems     RelicItem[]
+  relicActivity  RelicActivity[]
+  relicVotes     RelicVote[]
+  roomEvents     RoomEvent[]
 }
 
 model Room {
@@ -42,6 +48,11 @@ model Room {
   // Set on a user's private "Saved messages" room, one per user
   savedForId String? @unique
   savedFor   User?   @relation(fields: [savedForId], references: [id])
+
+  drifts   Drift[]
+  relics   Relic[]
+  events   RoomEvent[]
+  chapters RoomChapter[]
 
   @@index([isDirect])
   @@index([isGroup])
@@ -94,12 +105,29 @@ model Message {
   savedCopies Message[]       @relation("SavedCopies")
   hiddenBy    MessageHidden[]
 
+  // Set on messages written inside a Drift; the main timeline has none
+  driftId       String?
+  drift         Drift?  @relation("DriftMessages", fields: [driftId], references: [id], onDelete: Cascade)
+  // Drifts that branched off this message
+  driftsStarted Drift[] @relation("DriftOrigins")
+
+  // A message brought back from a Drift to the main conversation
+  returnedFromId String?  @unique
+  returnedFrom   Message? @relation("DriftReturns", fields: [returnedFromId], references: [id], onDelete: SetNull)
+  returnedAs     Message? @relation("DriftReturns")
+
+  relicItems RelicItem[]
+
+  // Sent on from another conversation; shown with a "Forwarded" label
+  isForwarded Boolean @default(false)
+
   // One copy per original in each Saved messages room
   @@unique([roomId, savedFromId])
   @@index([roomId])
   @@index([senderId])
   @@index([createdAt])
   @@index([roomId, createdAt])
+  @@index([driftId, createdAt])
 }
 
 model MessageReaction {
@@ -153,4 +181,136 @@ model MessageHidden {
 
   @@id([messageId, userId])
   @@index([userId])
+}
+
+// ─── Living conversations ───────────────────────────────────────────────
+
+enum DriftStatus {
+  ACTIVE
+  SETTLED
+}
+
+// A side conversation that branched off one message of a room.
+// Everyone in the room can read and write in it.
+model Drift {
+  id              String      @id @default(cuid())
+  roomId          String
+  originMessageId String
+  creatorId       String
+  title           String
+  status          DriftStatus @default(ACTIVE)
+  createdAt       DateTime    @default(now())
+  lastActivityAt  DateTime    @default(now())
+  room            Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  originMessage   Message     @relation("DriftOrigins", fields: [originMessageId], references: [id], onDelete: Cascade)
+  creator         User        @relation(fields: [creatorId], references: [id])
+  messages        Message[]   @relation("DriftMessages")
+
+  @@index([roomId])
+  @@index([originMessageId])
+}
+
+enum RelicType {
+  MEMORY
+  DECISION
+  PLAN
+  COLLECTION
+  QUOTE
+  MILESTONE
+}
+
+enum RelicStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+// A lasting object in a room, made from messages. Its type decides what
+// `metadata` holds (a decision's options, a plan's date and tasks).
+model Relic {
+  id          String          @id @default(cuid())
+  roomId      String
+  creatorId   String
+  title       String
+  type        RelicType
+  status      RelicStatus     @default(ACTIVE)
+  metadata    Json            @default("{}")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  completedAt DateTime?
+  room        Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  creator     User            @relation(fields: [creatorId], references: [id])
+  items       RelicItem[]
+  activity    RelicActivity[]
+  votes       RelicVote[]
+
+  @@index([roomId])
+}
+
+// A message that belongs to a Relic. The message itself is not copied.
+model RelicItem {
+  id        String   @id @default(cuid())
+  relicId   String
+  messageId String
+  addedById String
+  createdAt DateTime @default(now())
+  relic     Relic    @relation(fields: [relicId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  addedBy   User     @relation(fields: [addedById], references: [id])
+
+  @@unique([relicId, messageId])
+  @@index([messageId])
+}
+
+model RelicActivity {
+  id        String   @id @default(cuid())
+  relicId   String
+  actorId   String?
+  type      String
+  data      Json?
+  createdAt DateTime @default(now())
+  relic     Relic    @relation(fields: [relicId], references: [id], onDelete: Cascade)
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([relicId, createdAt])
+}
+
+// One vote per person on a Decision relic
+model RelicVote {
+  relicId   String
+  userId    String
+  optionId  String
+  createdAt DateTime @default(now())
+  relic     Relic    @relation(fields: [relicId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([relicId, userId])
+}
+
+// Something meaningful that happened in a room: what Replay is built from
+model RoomEvent {
+  id        String   @id @default(cuid())
+  roomId    String
+  actorId   String?
+  type      String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+}
+
+// A title someone gave to one of a room's Replay chapters.
+// `key` is the id of the moment the chapter starts with.
+model RoomChapter {
+  id        String   @id @default(cuid())
+  roomId    String
+  key       String
+  title     String
+  updatedAt DateTime @updatedAt
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, key])
 }

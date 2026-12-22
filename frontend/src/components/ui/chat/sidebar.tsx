@@ -173,7 +173,7 @@ export default function Sidebar() {
         <aside
             className={`min-h-0 w-full flex-1 flex-col md:flex md:w-68 md:flex-none lg:w-76 2xl:w-84 ${hasActiveRoom ? "hidden" : "flex"}`}
         >
-            <header className="flex items-center justify-between px-4 pt-4 md:px-3">
+            <header className="flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-3">
                 <div>
                     <h1 className="text-lg leading-tight font-bold">Chats</h1>
                     {!connected && (
@@ -223,7 +223,7 @@ export default function Sidebar() {
                             key={name}
                             onClick={() => setFilter(name)}
                             aria-pressed={filter === name}
-                            className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors duration-200 ${filter === name ? "text-background" : "text-muted-foreground hover:bg-accent"}`}
+                            className={`relative rounded-full px-3 py-1 text-xs font-medium transition-colors duration-200 pointer-coarse:px-4 pointer-coarse:py-2 ${filter === name ? "text-background" : "text-muted-foreground hover:bg-accent"}`}
                         >
                             {filter === name && (
                                 <motion.span

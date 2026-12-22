@@ -51,6 +51,19 @@ export enum SocketEvent {
     USER_UPDATED = "USER_UPDATED",
 
     //
+    // Living conversations
+    //
+    DRIFT_CREATED = "DRIFT_CREATED",
+    DRIFT_UPDATED = "DRIFT_UPDATED",
+    DRIFT_RETURNED = "DRIFT_RETURNED",
+    RELIC_CREATED = "RELIC_CREATED",
+    RELIC_UPDATED = "RELIC_UPDATED",
+    // Client -> server: share or clear your signal in a room
+    SET_SIGNAL = "SET_SIGNAL",
+    ROOM_SIGNAL_UPDATED = "ROOM_SIGNAL_UPDATED",
+    ROOM_PULSE_UPDATED = "ROOM_PULSE_UPDATED",
+
+    //
     // Notifications
     //
     NEW_NOTIFICATION = "NEW_NOTIFICATION",

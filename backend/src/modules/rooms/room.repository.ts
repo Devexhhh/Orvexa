@@ -342,6 +342,8 @@ function conversationIncludeFor(userId: string) {
         messages: {
             ...conversationRoomInclude.messages,
             where: {
+                // The chat list previews the main conversation only
+                driftId: null,
                 hiddenBy: {
                     none: {
                         userId,

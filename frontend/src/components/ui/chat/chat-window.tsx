@@ -24,6 +24,10 @@ import ChatSearch, { CHAT_SEARCH_INPUT_ID } from "./chat-search";
 import { TypingBubble, typingLabel } from "./typing";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "@/lib/motion";
+import { useLivingRoom } from "@/hooks/useLivingRoom";
+import { usePulseEnabled } from "@/lib/living/pulse-pref";
+import PulseField from "../living/pulse-field";
+import RelicShelf from "../living/relic-shelf";
 
 const NO_MESSAGES: Message[] = [];
 const NO_USERS: string[] = [];
@@ -33,6 +37,10 @@ const NO_USERS: string[] = [];
 //
 export default function ChatWindow({ room }: { room: Conversation }) {
     const roomId = room.id;
+    const pulseEnabled = usePulseEnabled();
+
+    // Drifts, Relics and Pulse belong to shared rooms, not Saved messages
+    useLivingRoom(roomId, !room.isSaved);
     const currentUserId = useAuthStore((state) => state.user?.id);
     const connected = useSocketStore((state) => state.connected);
     const pageVisible = usePageVisible();
@@ -138,7 +146,20 @@ export default function ChatWindow({ room }: { room: Conversation }) {
         observer.observe(header);
         observer.observe(footer);
 
-        return () => observer.disconnect();
+        // Opening the on-screen keyboard or turning the phone keeps the newest message in view
+        const container = scrollRef.current!;
+        const resized = new ResizeObserver(() => {
+            if (atBottomRef.current) {
+                container.scrollTop = container.scrollHeight;
+            }
+        });
+
+        resized.observe(container);
+
+        return () => {
+            observer.disconnect();
+            resized.disconnect();
+        };
     }, []);
 
     // A taller composer (a reply, more lines) must not hide the newest message
@@ -336,12 +357,14 @@ export default function ChatWindow({ room }: { room: Conversation }) {
             transition={spring}
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-sheet/80 backdrop-blur-2xl md:my-2 md:mr-2 md:rounded-2xl md:border">
             <ChatBackdrop />
+            {pulseEnabled && !room.isSaved && <PulseField room={room} />}
 
             <div
                 ref={headerRef}
                 className="absolute inset-x-0 top-0 z-10 bg-sheet/55 backdrop-blur-xl backdrop-saturate-150"
             >
                 <RoomHeader room={room} />
+                {!room.isSaved && <RelicShelf roomId={roomId} />}
                 <AnimatePresence initial={false}>
                     {searchOpen && <ChatSearch key="search" roomId={roomId} />}
                 </AnimatePresence>
@@ -351,7 +374,7 @@ export default function ChatWindow({ room }: { room: Conversation }) {
                 ref={scrollRef}
                 onScroll={handleScroll}
                 // Scroll position is kept by the layout effect above
-                className="relative min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
+                className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 [overflow-anchor:none] sm:px-4"
                 style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 4 }}
             >
                 {hasMore && (
@@ -377,14 +400,17 @@ export default function ChatWindow({ room }: { room: Conversation }) {
                     </div>
                 )}
 
-                <MessageList room={room} messages={messages} onMediaLoad={keepAtBottom} />
+                {/* On very wide screens, both sides of the conversation stay near each other */}
+                <div className="mx-auto w-full max-w-6xl">
+                    <MessageList room={room} messages={messages} onMediaLoad={keepAtBottom} />
 
-                <AnimatePresence>
-                    {typists.length > 0 && <TypingBubble key="typing" typists={typists} />}
-                </AnimatePresence>
+                    <AnimatePresence>
+                        {typists.length > 0 && <TypingBubble key="typing" typists={typists} />}
+                    </AnimatePresence>
+                </div>
             </div>
 
-            <div ref={footerRef} className="absolute inset-x-0 bottom-0 z-10">
+            <div ref={footerRef} className="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-[73.5rem]">
                 {/* Screen readers still hear who is typing */}
                 <p className="sr-only" aria-live="polite">
                     {typists.length > 0 ? typingLabel(typists) : ""}
