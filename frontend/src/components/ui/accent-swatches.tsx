@@ -31,7 +31,7 @@ export default function AccentSwatches({
                         aria-label={accent.name}
                         title={accent.name}
                         onClick={() => setAccent(accent.id)}
-                        className="relative flex size-7 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-link"
+                        className="relative flex size-7 pointer-coarse:size-9 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-link"
                     >
                         {selected && (
                             <motion.span
@@ -41,7 +41,7 @@ export default function AccentSwatches({
                             />
                         )}
                         <span
-                            className="size-5 rounded-full shadow-sm ring-1 ring-black/15 transition-transform duration-150 hover:scale-110"
+                            className="size-5 pointer-coarse:size-6.5 rounded-full shadow-sm ring-1 ring-black/15 transition-transform duration-150 hover:scale-110"
                             style={{ background: accent.swatch }}
                         />
                     </button>

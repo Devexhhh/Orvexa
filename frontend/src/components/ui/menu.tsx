@@ -52,7 +52,9 @@ export function MenuPopup({
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="z-50"
+        className="z-50 max-w-(--available-width)"
+        // Keeps a little distance from the edges of the screen
+        collisionPadding={8}
         data-slot="menu-positioner"
         side={side}
         sideOffset={sideOffset}

@@ -9,6 +9,7 @@ import {
     SignOutIcon,
     UserCircleIcon,
 } from "@phosphor-icons/react";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useAuthStore } from "@/store/auth.store";
 import { useActiveRoom, useRoomStore, useSavedRoomId } from "@/store/room.store";
 import { useSocketStore } from "@/store/socket.store";
@@ -36,6 +37,8 @@ export default function NavRail() {
     const activeRoom = useActiveRoom();
     const [dialog, setDialog] = useState<"account" | "sign-out" | "guide" | null>(null);
     const guideSeen = useGuideSeen();
+    // Beside the column there is room for menus; above the phone's bottom bar there is
+    const column = useMediaQuery("(min-width: 48rem)");
 
     return (
         <nav
@@ -78,7 +81,7 @@ export default function NavRail() {
                 <MenuTrigger aria-label="Theme colour" title="Theme colour" className={railButtonClass}>
                     <PaletteIcon />
                 </MenuTrigger>
-                <MenuPopup side="right" align="end" className="min-w-0">
+                <MenuPopup side={column ? "right" : "top"} align={column ? "end" : "center"} className="min-w-0">
                     <div className="px-2 pt-1 pb-2">
                         <div className="mb-2 text-xs font-medium text-muted-foreground">Theme colour</div>
                         <AccentSwatches />
