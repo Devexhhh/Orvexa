@@ -6,6 +6,7 @@ import ChatLayout from "@/components/ui/chat/chat-layout";
 import { Button } from "@/components/ui/button";
 import Loader from "@/components/ui/loader";
 import FullScreenMessage from "@/components/ui/full-screen-message";
+import SlowServerNote from "@/components/ui/slow-server-note";
 import { useAuthStore } from "@/store/auth.store";
 
 export default function HomePage() {
@@ -33,6 +34,7 @@ export default function HomePage() {
         return (
             <FullScreenMessage>
                 <Loader label="Loading your conversations" />
+                <SlowServerNote />
             </FullScreenMessage>
         );
     }

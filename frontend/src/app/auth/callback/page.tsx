@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Loader from "@/components/ui/loader";
 import FullScreenMessage from "@/components/ui/full-screen-message";
+import SlowServerNote from "@/components/ui/slow-server-note";
 import { returnToSignInStart } from "@/lib/auth/sign-in-history";
 import { useAuthStore } from "@/store/auth.store";
 
@@ -46,6 +47,7 @@ export default function AuthCallbackPage() {
     return (
         <FullScreenMessage>
             <Loader label="Signing you in" />
+            <SlowServerNote />
         </FullScreenMessage>
     );
 }
