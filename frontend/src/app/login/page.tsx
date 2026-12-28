@@ -7,6 +7,8 @@ import { BlurFade } from "@/components/ui/blur-fade";
 import { ShimmerButton } from "@/components/ui/shimmer-button";
 import Silk from "@/components/ui/silk";
 import AccentSwatches from "@/components/ui/accent-swatches";
+import SlowServerNote from "@/components/ui/slow-server-note";
+import { wakeServer } from "@/lib/api/wait-for-server";
 import { startSignIn } from "@/lib/auth/sign-in-history";
 import { useAccent } from "@/lib/theme/accent";
 import { useAuthStore } from "@/store/auth.store";
@@ -25,6 +27,9 @@ export default function LoginPage() {
     const router = useRouter();
     const status = useAuthStore((state) => state.status);
     const accent = useAccent();
+
+    // Google sends people back to the server, so have it ready by then
+    useEffect(wakeServer, []);
 
     useEffect(() => {
         if (status === "signed-in") {
@@ -58,6 +63,12 @@ export default function LoginPage() {
                 aria-hidden
                 className="fixed inset-0 bg-[radial-gradient(ellipse_130%_95%_at_0%_100%,#0b090a_30%,transparent_80%)] sm:bg-[radial-gradient(ellipse_80%_95%_at_0%_100%,#0b090a_25%,transparent_78%)]"
             />
+
+            {status === "loading" && (
+                <div className="relative m-auto">
+                    <SlowServerNote />
+                </div>
+            )}
 
             {/* Someone already signed in is on the way to their chats */}
             {(status === "signed-out" || status === "unreachable") && (

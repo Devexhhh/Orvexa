@@ -2,6 +2,7 @@ import { useLivingStore } from "./living.store";
 import { create } from "zustand";
 import { isAxiosError } from "axios";
 import { api } from "@/lib/api/client";
+import { waitForServer } from "@/lib/api/wait-for-server";
 import { getCurrentUser } from "@/services/auth.service";
 import { useComposerStore } from "./composer.store";
 import { useMessageStore } from "./message.store";
@@ -37,12 +38,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     signIn: async (token) => {
         localStorage.setItem("token", token);
 
-        try {
-            const user = await getCurrentUser();
+        // Signing out, or in as someone else, during the wait wins
+        const stillWanted = () => localStorage.getItem("token") === token;
 
-            set({ status: "signed-in", token, user });
+        try {
+            const user = await waitForServer(getCurrentUser, stillWanted);
+
+            if (stillWanted()) {
+                set({ status: "signed-in", token, user });
+            }
         } catch (error) {
-            if (!isUnauthorized(error)) {
+            if (!isUnauthorized(error) && stillWanted()) {
                 set({ status: "unreachable" });
             }
         }
